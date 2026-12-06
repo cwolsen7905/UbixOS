@@ -15,6 +15,7 @@
 #include <ubixos/sched.h>          /* _current — identify the faulting task in dumps */
 #include <ubixos/sched_internal.h> /* CONFIG_SCHED_PERCPU — secondary EL0 preemption gate */
 #include <ubixos/endtask.h>        /* endTask — terminate a faulting user process */
+#include <ubixos/syscalls.h>       /* errno_to_user — W-009 errno bridge at syscall exit */
 #include <ubixos/signal.h>         /* signal_check / sys_sigreturn + AARCH64_SIGTRAMP_RETADDR */
 #include <sys/trap.h>              /* struct trapframe (aarch64 layout) */
 #include <sys/sysproto_posix.h>    /* struct sys_sigreturn_args */
@@ -135,7 +136,7 @@ void aarch64_exception(u_int64_t kind, void *frame)
 		{
 			/* x8 = syscall number; x0..x5 (gpr[0..5]) are the arguments.  The
 			 * return value lands in x0 via KERNEL_EXIT (exit never returns). */
-			gpr[0] = aarch64_syscall(gpr[8], gpr);
+			gpr[0] = (u_int64_t)errno_to_user((register_t)aarch64_syscall(gpr[8], gpr));
 			if (_current != 0)
 				signal_check(tf); /* may rewrite tf to enter a handler */
 			return;                   /* ERET back to EL0 */

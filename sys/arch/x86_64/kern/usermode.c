@@ -865,6 +865,9 @@ void x86_64_syscall(struct x86_64_trapframe *tf)
 		    &_current->td, systemCalls_posix, totalCalls_posix, (u_int32_t)tf->rax, args);
 	}
 
+	/* Renumber a kernel (FreeBSD) -errno for libc (W-009 bridge). */
+	tf->rax = (u64)errno_to_user((register_t)tf->rax);
+
 	/* On the way back to ring 3, deliver any pending signal (rewrites tf to enter
 	 * the handler; the handler's magic-return faults into sys_sigreturn). */
 	signal_check((struct trapframe *)tf);
@@ -972,6 +975,7 @@ void x86_64_native_syscall(struct x86_64_trapframe *tf)
 			break;
 	}
 
+	tf->rax = (u64)errno_to_user((register_t)tf->rax); /* W-009 bridge */
 	signal_check((struct trapframe *)tf);
 }
 

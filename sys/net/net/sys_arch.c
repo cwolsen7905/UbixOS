@@ -19,6 +19,7 @@
 
 #include <ubixos/spinlock.h>
 #include <ubixos/sem.h>
+#include <ubixos/syscalls.h> /* errno_bsd_to_user (SO_ERROR) */
 
 /* Include lwIP socket API — provides struct msghdr, lwip_sendmsg, lwip_recvmsg,
  * and all other lwip_* socket function declarations. */
@@ -45,7 +46,10 @@ volatile u_int32_t g_lwip_mbox_post_blocks = 0;
 static u_int32_t cond_wait(ubthread_cond_t *cond, ubthread_mutex_t *mutex, u_int32_t timeout);
 static void sys_sem_free_internal(struct sys_sem *sem);
 
-/* sys_arch layer initializer */
+/**
+ * Initialize the sys_arch layer: record the boot time that sys_now() and
+ * sys_unix_now() measure from.
+ */
 void sys_init()
 {
 	struct timezone tz;
@@ -53,6 +57,11 @@ void sys_init()
 }
 
 #ifdef _IGNORE
+/**
+ * Allocate and initialize a sys_sem (unused legacy implementation).
+ *
+ * @return the new semaphore, or NULL if allocation failed.
+ */
 static struct sys_sem *sys_sem_new_internal(u_int8_t count)
 {
 	struct sys_sem *sem;
@@ -68,7 +77,11 @@ static struct sys_sem *sys_sem_new_internal(u_int8_t count)
 }
 #endif
 
-/* Create a new semaphore */
+/**
+ * Create a new lwIP semaphore with an initial count (backed by sem_init()).
+ *
+ * @return the sem_init() result (ERR_OK on success).
+ */
 err_t sys_sem_new(sys_sem_t **sem, u_int8_t count)
 {
 	return (sem_init(sem, count));
@@ -93,7 +106,9 @@ err_t sys_sem_new(sys_sem_t **sem, u_int8_t count)
 #endif
 }
 
-/* Deallocate semaphore */
+/**
+ * Deallocate an lwIP semaphore (backed by sem_destroy()).
+ */
 void sys_sem_free(struct sys_sem **sem)
 {
 	sem_destroy(sem);
@@ -107,7 +122,11 @@ void sys_sem_free(struct sys_sem **sem)
 #endif
 }
 
-/* Signal semaphore */
+/**
+ * Signal an lwIP semaphore and wake all waiters.
+ *
+ * The count saturates at 1 (binary-semaphore semantics).
+ */
 void sys_sem_signal(struct sys_sem **s)
 {
 	struct sys_sem *sem;
@@ -126,6 +145,13 @@ void sys_sem_signal(struct sys_sem **s)
 	ubthread_mutex_unlock(&(sem->mutex));
 }
 
+/**
+ * Wait on an lwIP semaphore, optionally with a timeout.
+ *
+ * @param timeout  Milliseconds to wait; 0 waits forever.
+ * @return milliseconds spent waiting (0 if none was needed), or
+ *         SYS_ARCH_TIMEOUT if the timeout elapsed.
+ */
 u_int32_t sys_arch_sem_wait(struct sys_sem **s, u_int32_t timeout)
 {
 	u_int32_t time_needed = 0;
@@ -161,6 +187,11 @@ u_int32_t sys_arch_sem_wait(struct sys_sem **s, u_int32_t timeout)
 	return time_needed;
 }
 
+/**
+ * Test whether an lwIP semaphore handle is valid.
+ *
+ * @return 1 if *s is non-NULL, 0 otherwise.
+ */
 int sys_sem_valid(struct sys_sem **s)
 {
 	struct sys_sem *sem = *s;
@@ -170,32 +201,56 @@ int sys_sem_valid(struct sys_sem **s)
 		return 1;
 }
 
+/**
+ * Mark an lwIP semaphore handle invalid (sets it to NULL; does not free it).
+ */
 void sys_sem_set_invalid(struct sys_sem **s)
 {
 	*s = 0x0;
 }
 
+/**
+ * Initialize an lwIP mutex (backed by a ubthread mutex).
+ *
+ * @return ERR_OK.
+ */
 err_t sys_mutex_new(sys_mutex_t *mutex)
 {
 	ubthread_mutex_init(&(mutex->mutex), NULL);
 	return ERR_OK;
 }
 
+/**
+ * Destroy an lwIP mutex.
+ */
 void sys_mutex_free(sys_mutex_t *mutex)
 {
 	ubthread_mutex_destroy(&(mutex->mutex));
 }
 
+/**
+ * Lock an lwIP mutex, blocking until it is acquired.
+ */
 void sys_mutex_lock(sys_mutex_t *mutex)
 {
 	ubthread_mutex_lock(&(mutex->mutex));
 }
 
+/**
+ * Unlock an lwIP mutex.
+ */
 void sys_mutex_unlock(sys_mutex_t *mutex)
 {
 	ubthread_mutex_unlock(&(mutex->mutex));
 }
 
+/**
+ * Create an lwIP mailbox: a fixed SYS_MBOX_SIZE ring guarded by lock/empty/full
+ * semaphores.
+ *
+ * @param size  Ignored; the ring is always SYS_MBOX_SIZE entries.
+ * @return ERR_OK on success, ERR_MEM if allocation failed.
+ */
 err_t sys_mbox_new(struct sys_mbox **mb, int size)
 {
 	struct sys_mbox *mbox = 0x0;
@@ -237,6 +292,12 @@ err_t sys_mbox_new(struct sys_mbox **mb, int size)
 	return (ERR_OK);
 }
 
+/**
+ * Free an lwIP mailbox and its semaphores.
+ *
+ * *mb is set to SYS_MBOX_NULL first so new callers cannot enter; any messages
+ * still queued are discarded.
+ */
 void sys_mbox_free(struct sys_mbox **mb)
 {
 	if ((mb != NULL) && (*mb != SYS_MBOX_NULL))
@@ -256,6 +317,11 @@ void sys_mbox_free(struct sys_mbox **mb)
 	}
 }
 
+/**
+ * Post a message to an lwIP mailbox, blocking while the ring is full.
+ *
+ * Each blocking post bumps g_lwip_mbox_post_blocks (reported via /proc/lwip).
+ */
 void sys_mbox_post(struct sys_mbox **mb, void *msg)
 {
 	u_int8_t head;
@@ -301,6 +367,11 @@ void sys_mbox_post(struct sys_mbox **mb, void *msg)
 	sys_sem_signal(&mbox->lock);
 }
 
+/**
+ * Post a message to an lwIP mailbox without blocking.
+ *
+ * @return ERR_OK on success, ERR_MEM if the ring is full.
+ */
 err_t sys_mbox_trypost(struct sys_mbox **mb, void *msg)
 {
 	u_int8_t head;
@@ -348,6 +419,17 @@ err_t sys_mbox_trypost(struct sys_mbox **mb, void *msg)
  * /proc/lwip; formatted by lwip_stats_format(). */
 volatile u_int32_t g_lwip_mbox_fetches = 0;
 
+/**
+ * Fetch a message from an lwIP mailbox, blocking until one arrives.
+ *
+ * With timeout == 0 the wait is unbounded but polled every 500 ms, so a user
+ * thread with a pending fatal signal (signal_fatal_pending()) gives up and
+ * returns SYS_ARCH_TIMEOUT instead of wedging in the kernel.
+ *
+ * @param msg      Receives the message; may be NULL to discard it.
+ * @param timeout  Milliseconds to wait; 0 waits forever (see above).
+ * @return milliseconds spent waiting, or SYS_ARCH_TIMEOUT on timeout.
+ */
 u_int32_t sys_arch_mbox_fetch(struct sys_mbox **mb, void **msg, u_int32_t timeout)
 {
 	u_int32_t time_needed = 0x0;
@@ -537,6 +619,12 @@ int lwip_stats_format(char *buf, int bufsz)
 	return n;
 }
 
+/**
+ * Fetch a message from an lwIP mailbox without blocking.
+ *
+ * @param msg  Receives the message; may be NULL to discard it.
+ * @return 0 if a message was dequeued, SYS_MBOX_EMPTY if the mailbox was empty.
+ */
 u_int32_t sys_arch_mbox_tryfetch(struct sys_mbox **mb, void **msg)
 {
 	struct sys_mbox *mbox;
@@ -573,6 +661,11 @@ u_int32_t sys_arch_mbox_tryfetch(struct sys_mbox **mb, void **msg)
 	return 0;
 }
 
+/**
+ * Test whether an lwIP mailbox handle is valid.
+ *
+ * @return 1 if *mb is non-NULL, 0 otherwise.
+ */
 int sys_mbox_valid(struct sys_mbox **mb)
 {
 	struct sys_mbox *mbox = *mb;
@@ -582,11 +675,23 @@ int sys_mbox_valid(struct sys_mbox **mb)
 		return (1);
 }
 
+/**
+ * Mark an lwIP mailbox handle invalid (sets it to NULL; does not free it).
+ */
 void sys_mbox_set_invalid(struct sys_mbox **mb)
 {
 	*mb = 0x0;
 }
 
+/**
+ * Create an lwIP thread as a ubthread and register it in the thread list.
+ *
+ * The thread runs at QOS_KERNEL so busy-polling user processes cannot starve
+ * tcpip_thread.  @p stacksize is ignored and @p prio is forced to 1.  Panics if
+ * ubthread_create() fails.
+ *
+ * @return the new thread, or NULL if allocation failed.
+ */
 sys_thread_t sys_thread_new(const char *name, void (*thread)(void *arg), void *arg, int stacksize, int prio)
 {
 	// void sys_thread_new(void (*function)(void), void *arg) {
@@ -647,14 +752,19 @@ struct thread_start_param
  * (duplicate struct iovec). */
 #define SYS_ARCH_HZ 200
 
-/* sched_wait_event predicate: the cond is "signaled" once its lock clears
- * (ubthread_cond_signal/broadcast set it FALSE). */
+/**
+ * sched_wait_event predicate: the cond is "signaled" once its lock clears
+ * (ubthread_cond_signal/broadcast set it FALSE).
+ *
+ * @param arg  The ubthread_cond_t to test.
+ * @return non-zero once the cond has been signaled.
+ */
 static int sysarch_cond_signaled(void *arg)
 {
 	return ((ubthread_cond_t)arg)->lock == FALSE;
 }
 
-/*
+/**
  * Block until the condition is signaled or (timeout > 0) the timeout elapses.
  * Sleeps off the run queue via sched_wait_event[_timeout] instead of spinning
  * on sched_yield(), so a waiting network thread no longer starves the rest of
@@ -711,6 +821,13 @@ static u_int32_t cond_wait(ubthread_cond_t *cond, ubthread_mutex_t *mutex, u_int
 	return tdiff > 0 ? tdiff : 1;
 }
 
+/**
+ * Find the sys_thread record for the calling ubthread.
+ *
+ * Panics if the caller was not created by sys_thread_new().
+ *
+ * @return the calling thread's sys_thread.
+ */
 static struct sys_thread *current_thread(void)
 {
 	struct sys_thread *st;
@@ -741,6 +858,11 @@ struct sys_timeouts *sys_arch_timeouts(void)
 	return (&thread->timeouts);
 }
 
+/**
+ * Milliseconds elapsed since sys_init().
+ *
+ * @return elapsed time in ms.
+ */
 unsigned long sys_unix_now()
 {
 	struct timeval tv;
@@ -756,6 +878,11 @@ unsigned long sys_unix_now()
 	return msec;
 }
 
+/**
+ * lwIP's millisecond clock: milliseconds since sys_init().
+ *
+ * @return elapsed time in ms (truncated to 32 bits).
+ */
 u_int32_t sys_now()
 {
 	return (sys_unix_now());
@@ -800,37 +927,76 @@ void socket_fork_ref(int sock)
 		g_socket_refcount[sock]++;
 }
 
+/**
+ * Turn an lwIP socket-API result into a syscall return value.
+ *
+ * lwIP's socket calls return -1 and leave the reason in the kernel-global
+ * errno (set just before they return; nothing runs between that and here).
+ * Passing the bare -1 through would read in userland as EPERM, so a failure
+ * becomes -errno instead.  errno holds a <sys/errno.h> (FreeBSD) value; the
+ * syscall exit bridge (errno_to_user) renumbers it for libc.
+ *
+ * @param ret  The lwIP call's return value.
+ * @return ret when it is >= 0, otherwise -errno (-EIO if errno is unset).
+ */
+static int sock_retval(int ret)
+{
+	if (ret >= 0)
+		return (ret);
+	return (errno > 0 ? -errno : -EIO);
+}
+
+/**
+ * read(2) on a socket fd: lwip_recv into a kernel buffer, then copy out.
+ *
+ * @return 0 (-1 if the kernel buffer could not be allocated); td->td_retval[0]
+ *         holds the byte count or -errno (lwIP failures via sock_retval()).
+ */
 static int socket_fo_read(struct file *fp, struct thread *td, void *buf, size_t nbyte)
 {
 	void *kbuf = kmalloc(nbyte);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 	int r = lwip_recv(fp->socket, kbuf, nbyte, 0);
 	if (r > 0)
 		memcpy(buf, kbuf, (size_t)r);
 	kfree(kbuf);
-	td->td_retval[0] = r;
+	td->td_retval[0] = sock_retval(r);
 	return (0);
 }
 
+/**
+ * write(2) on a socket fd: copy the data into a kernel buffer, then lwip_send.
+ *
+ * @return 0 (-1 if the kernel buffer could not be allocated); td->td_retval[0]
+ *         holds the byte count or -errno (lwIP failures via sock_retval()).
+ */
 static int socket_fo_write(struct file *fp, struct thread *td, const void *buf, size_t nbyte)
 {
 	void *kbuf = kmalloc(nbyte);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 	memcpy(kbuf, buf, nbyte);
 	int r = lwip_send(fp->socket, kbuf, nbyte, 0);
 	kfree(kbuf);
-	td->td_retval[0] = (r >= 0) ? r : -1;
+	td->td_retval[0] = sock_retval(r);
 	return (0);
 }
 
+/**
+ * close(2) on a socket fd: drop one reference and destroy the descriptor.
+ *
+ * The lwIP socket itself is closed only when its last fork alias goes away
+ * (see g_socket_refcount).
+ *
+ * @return 0; td->td_retval[0] is set to 0.
+ */
 static int socket_fo_close(struct file *fp, struct thread *td, int fd)
 {
 	int sock = fp->socket;
@@ -861,6 +1027,15 @@ static struct fileOps socket_ops = {
     .close = socket_fo_close,
 };
 
+/**
+ * socket(2): allocate a descriptor backed by a new lwIP socket.
+ *
+ * Only AF_INET/AF_INET6 are accepted (anything else gets EAFNOSUPPORT, which
+ * musl's nscd probe relies on); flags above the low byte of type are stripped.
+ *
+ * @return 0 on success, non-zero on failure; td->td_retval[0] holds the new fd
+ *         or -errno (lwIP failures via sock_retval()).
+ */
 int sys_socket(struct thread *td, struct sys_socket_args *args)
 {
 	int error = 0x0;
@@ -896,7 +1071,7 @@ int sys_socket(struct thread *td, struct sys_socket_args *args)
 		if (fdestroy(td, nfp, fd) != 0x0)
 			kprintf("[%s:%i] fdestroy() failed.", __FILE__, __LINE__);
 
-		td->td_retval[0] = -1;
+		td->td_retval[0] = sock_retval(nfp->socket);
 		error = -1;
 	}
 	else
@@ -908,6 +1083,16 @@ int sys_socket(struct thread *td, struct sys_socket_args *args)
 	return (error);
 }
 
+/**
+ * setsockopt(2): copy the option value into a kernel buffer and pass it to
+ * lwIP (tcpip_thread has no user mappings).
+ *
+ * The lwip_setsockopt() result is discarded: td->td_retval[0] is always 0 once
+ * the fd is valid and the buffer was allocated.
+ *
+ * @return 0 on success, -1 on failure; on failure td->td_retval[0] holds
+ *         -EBADF or -ENOMEM.
+ */
 int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
 {
 	struct file *fd = 0x0;
@@ -915,7 +1100,12 @@ int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -929,7 +1119,7 @@ int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
 		kval = kmalloc(args->valsize);
 		if (kval == 0x0)
 		{
-			td->td_retval[0] = -1;
+			td->td_retval[0] = -ENOMEM;
 			return (-1);
 		}
 		memcpy(kval, args->val, args->valsize);
@@ -956,7 +1146,7 @@ int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
  * lwip_to_posix_addr() does the reverse for addresses returned by lwIP
  * (e.g. from recvfrom) before writing them back to userland.
  */
-/*
+/**
  * Convert + VALIDATE a userland sockaddr before it reaches lwIP.  lwIP's
  * IS_SOCK_ADDR_* checks (in lwip_connect/bind/...) are LWIP_ERROR assertions
  * that PANIC the kernel on a malformed address — so a bad sockaddr from
@@ -989,6 +1179,11 @@ static int posix_to_lwip_addr(u_int8_t *dst, const u_int8_t *src, int len)
 	return (0);
 }
 
+/**
+ * Convert an lwIP (BSD sin_len) sockaddr to the userland (no-sin_len) layout.
+ *
+ * @param len  Bytes to copy into dst; nothing is done if len < 2.
+ */
 static void lwip_to_posix_addr(u_int8_t *dst, const u_int8_t *src, int len)
 {
 	u_int8_t family;
@@ -1000,6 +1195,13 @@ static void lwip_to_posix_addr(u_int8_t *dst, const u_int8_t *src, int len)
 	dst[1] = 0;      /* posix family high byte */
 }
 
+/**
+ * sendto(2): copy the payload (at most 64 KiB) and destination into kernel
+ * buffers, then call lwip_sendto.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds the byte count
+ *         or -errno (lwIP failures via sock_retval()).
+ */
 int sys_sendto(struct thread *td, struct sys_sendto_args *args)
 {
 	struct file *fd = 0x0;
@@ -1009,7 +1211,12 @@ int sys_sendto(struct thread *td, struct sys_sendto_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -1026,7 +1233,7 @@ int sys_sendto(struct thread *td, struct sys_sendto_args *args)
 	kbuf = kmalloc(args->len);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 	memcpy(kbuf, args->buf, args->len);
@@ -1050,10 +1257,17 @@ int sys_sendto(struct thread *td, struct sys_sendto_args *args)
 		ret = lwip_sendto(fd->socket, kbuf, args->len, args->flags, NULL, 0);
 	}
 	kfree(kbuf);
-	td->td_retval[0] = (ret >= 0) ? ret : -1;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
+/**
+ * recvfrom(2): receive into a kernel buffer (at most 64 KiB), then copy the
+ * data and the (converted) source address out to userland.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds the byte count
+ *         or -errno (lwIP failures via sock_retval()).
+ */
 int sys_recvfrom(struct thread *td, struct sys_recvfrom_args *args)
 {
 	struct file *fd = 0x0;
@@ -1065,7 +1279,12 @@ int sys_recvfrom(struct thread *td, struct sys_recvfrom_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -1081,14 +1300,14 @@ int sys_recvfrom(struct thread *td, struct sys_recvfrom_args *args)
 	kbuf = kmalloc(args->len);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 
 	if (!args->buf)
 	{
 		kfree(kbuf);
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EFAULT;
 		return (-1);
 	}
 
@@ -1113,10 +1332,16 @@ int sys_recvfrom(struct thread *td, struct sys_recvfrom_args *args)
 			memcpy(args->buf, kbuf, ret);
 	}
 	kfree(kbuf);
-	td->td_retval[0] = ret;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
+/**
+ * connect(2): validate and convert the address, then call lwip_connect.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds 0 or -errno
+ *         (lwIP failures via sock_retval()).
+ */
 int sys_connect(struct thread *td, struct sys_connect_args *args)
 {
 	struct file *fd = 0x0;
@@ -1127,7 +1352,12 @@ int sys_connect(struct thread *td, struct sys_connect_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -1138,10 +1368,16 @@ int sys_connect(struct thread *td, struct sys_connect_args *args)
 		return (-1);
 	}
 	ret = lwip_connect(fd->socket, (void *)kaddr, args->namelen);
-	td->td_retval[0] = ret;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
+/**
+ * bind(2): validate and convert the address, then call lwip_bind.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds 0 or -errno
+ *         (lwIP failures via sock_retval()).
+ */
 int sys_bind(struct thread *td, struct sys_bind_args *args)
 {
 	struct file *fd = 0x0;
@@ -1152,7 +1388,12 @@ int sys_bind(struct thread *td, struct sys_bind_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -1163,10 +1404,16 @@ int sys_bind(struct thread *td, struct sys_bind_args *args)
 		return (-1);
 	}
 	ret = lwip_bind(fd->socket, (void *)kaddr, args->namelen);
-	td->td_retval[0] = ret;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
+/**
+ * listen(2): mark a socket as accepting connections via lwip_listen.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds 0 or -errno
+ *         (lwIP failures via sock_retval()).
+ */
 int sys_listen(struct thread *td, struct sys_listen_args *args)
 {
 	struct file *fd = 0x0;
@@ -1175,15 +1422,28 @@ int sys_listen(struct thread *td, struct sys_listen_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
 	ret = lwip_listen(fd->socket, args->backlog);
-	td->td_retval[0] = ret;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
+/**
+ * accept(2): accept a connection and wrap the new lwIP socket in a new fd.
+ *
+ * The peer address, if requested, is converted to the userland layout.
+ *
+ * @return 0 on success, non-zero on failure; td->td_retval[0] holds the new fd
+ *         or -errno (lwIP failures via sock_retval()).
+ */
 int sys_accept(struct thread *td, struct sys_accept_args *args)
 {
 	struct file *fd = 0x0;
@@ -1197,7 +1457,12 @@ int sys_accept(struct thread *td, struct sys_accept_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -1205,7 +1470,7 @@ int sys_accept(struct thread *td, struct sys_accept_args *args)
 
 	if (newsock < 0)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = sock_retval(newsock);
 		return (-1);
 	}
 
@@ -1213,7 +1478,7 @@ int sys_accept(struct thread *td, struct sys_accept_args *args)
 	if (error)
 	{
 		lwip_close(newsock);
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -error; /* falloc: positive errno */
 		return (error);
 	}
 
@@ -1242,11 +1507,15 @@ int sys_accept(struct thread *td, struct sys_accept_args *args)
 	return (0);
 }
 
-/*
- * accept4(s, name, anamelen, flags) — the modern accept().  musl's accept()
- * wrapper calls accept4 (FreeBSD slot 541), so without this a server (e.g.
- * dropbear) busy-loops on ENOSYS and never accepts a connection.  Delegates to
- * sys_accept, then applies SOCK_NONBLOCK to the new socket if requested.
+/**
+ * accept4(s, name, anamelen, flags) — the modern accept().
+ *
+ * musl's accept() wrapper calls accept4 (FreeBSD slot 541), so without this a
+ * server (e.g. dropbear) busy-loops on ENOSYS and never accepts a connection.
+ * Delegates to sys_accept, then applies SOCK_NONBLOCK to the new socket if
+ * requested (SOCK_CLOEXEC is ignored).
+ *
+ * @return sys_accept()'s result; td->td_retval[0] holds the new fd or -errno.
  */
 int sys_accept4(struct thread *td, struct sys_accept4_args *args)
 {
@@ -1270,9 +1539,14 @@ int sys_accept4(struct thread *td, struct sys_accept4_args *args)
 	return (r);
 }
 
-/*
- * recv(s, buf, len, flags) — FreeBSD's obsolete-numbered recv (slot 102), which
- * musl emits.  Equivalent to recvfrom() with no source address.
+/**
+ * recv(s, buf, len, flags) — FreeBSD's obsolete-numbered recv (slot 102).
+ *
+ * musl emits this slot.  Equivalent to recvfrom() with no source address;
+ * receives into a kernel buffer (len capped at 64 KiB) and copies it out.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds the byte count
+ *         or -errno (lwIP failures via sock_retval()).
  */
 int sys_orecv(struct thread *td, struct sys_orecv_args *args)
 {
@@ -1283,7 +1557,12 @@ int sys_orecv(struct thread *td, struct sys_orecv_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 	if (args->len > 65536)
@@ -1293,13 +1572,13 @@ int sys_orecv(struct thread *td, struct sys_orecv_args *args)
 	}
 	if (!args->buf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EFAULT;
 		return (-1);
 	}
 	kbuf = kmalloc(args->len);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 
@@ -1307,14 +1586,18 @@ int sys_orecv(struct thread *td, struct sys_orecv_args *args)
 	if (ret > 0)
 		memcpy(args->buf, kbuf, ret);
 	kfree(kbuf);
-	td->td_retval[0] = ret;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
-/*
- * getsockname(fdes, asa, alen) — the local address of a socket.  Servers call
- * it to log the bound address; lwIP returns a BSD-style sockaddr which
- * lwip_to_posix_addr() converts back to the userland (no-sin_len) form.
+/**
+ * getsockname(fdes, asa, alen) — the local address of a socket.
+ *
+ * Servers call it to log the bound address; lwIP returns a BSD-style sockaddr
+ * which lwip_to_posix_addr() converts back to the userland (no-sin_len) form.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds 0 or -errno
+ *         (lwIP failures via sock_retval()).
  */
 int sys_getsockname(struct thread *td, struct sys_getsockname_args *args)
 {
@@ -1326,14 +1609,19 @@ int sys_getsockname(struct thread *td, struct sys_getsockname_args *args)
 	getfd(td, &fd, args->fdes);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
 	ret = lwip_getsockname(fd->socket, (void *)kfrom, &kfromlen);
 	if (ret < 0)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = sock_retval(ret);
 		return (-1);
 	}
 
@@ -1349,8 +1637,11 @@ int sys_getsockname(struct thread *td, struct sys_getsockname_args *args)
 	return (0);
 }
 
-/*
+/**
  * getpeername(fdes, asa, alen) — the remote address of a connected socket.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds 0 or -errno
+ *         (lwIP failures via sock_retval()).
  */
 int sys_getpeername(struct thread *td, struct sys_getpeername_args *args)
 {
@@ -1362,14 +1653,19 @@ int sys_getpeername(struct thread *td, struct sys_getpeername_args *args)
 	getfd(td, &fd, args->fdes);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
 	ret = lwip_getpeername(fd->socket, (void *)kfrom, &kfromlen);
 	if (ret < 0)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = sock_retval(ret);
 		return (-1);
 	}
 
@@ -1385,10 +1681,15 @@ int sys_getpeername(struct thread *td, struct sys_getpeername_args *args)
 	return (0);
 }
 
-/*
- * getsockopt(s, level, name, val, avalsize) — counterpart to setsockopt; passed
- * straight to lwIP (the level/optname numbers match the lwIP sockets layer the
- * setsockopt path already uses).
+/**
+ * getsockopt(s, level, name, val, avalsize) — counterpart to setsockopt.
+ *
+ * Passed straight to lwIP (the level/optname numbers match the lwIP sockets
+ * layer the setsockopt path already uses) via a kernel buffer of at most 128
+ * bytes.  An SO_ERROR value is renumbered for userland with errno_bsd_to_user().
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds 0 or -errno
+ *         (lwIP failures via sock_retval()).
  */
 int sys_getsockopt(struct thread *td, struct sys_getsockopt_args *args)
 {
@@ -1400,7 +1701,12 @@ int sys_getsockopt(struct thread *td, struct sys_getsockopt_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 	if (!args->val || !args->avalsize)
@@ -1416,9 +1722,14 @@ int sys_getsockopt(struct thread *td, struct sys_getsockopt_args *args)
 	ret = lwip_getsockopt(fd->socket, args->level, args->name, kval, &kvalsize);
 	if (ret < 0)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = sock_retval(ret);
 		return (-1);
 	}
+
+	/* SO_ERROR hands an errno to userland as data, past the syscall exit
+	 * bridge, so renumber it here. */
+	if (args->level == SOL_SOCKET && args->name == SO_ERROR && kvalsize >= sizeof(int))
+		*(int *)kval = errno_bsd_to_user(*(int *)kval);
 
 	memcpy(args->val, kval, kvalsize);
 	*args->avalsize = (int)kvalsize;
@@ -1426,9 +1737,14 @@ int sys_getsockopt(struct thread *td, struct sys_getsockopt_args *args)
 	return (0);
 }
 
-/*
- * sys_sendmsg — gather iovecs into a kernel buffer and call lwip_sendto.
- * Handles MSG_FASTOPEN by stripping it (lwIP doesn't support it).
+/**
+ * sendmsg(2): gather iovecs into a kernel buffer and call lwip_sendto.
+ *
+ * MSG_FASTOPEN and MSG_NOSIGNAL are stripped (lwIP doesn't support them); the
+ * total payload is capped at 64 KiB.  Control data is not supported.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds the byte count
+ *         or -errno (lwIP failures via sock_retval()).
  */
 int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 {
@@ -1444,7 +1760,12 @@ int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
@@ -1455,7 +1776,7 @@ int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 
 	if (umsg == NULL)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EFAULT;
 		return (-1);
 	}
 
@@ -1481,7 +1802,7 @@ int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 	kbuf = kmalloc(total);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 
@@ -1510,12 +1831,17 @@ int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 	}
 
 	kfree(kbuf);
-	td->td_retval[0] = (ret >= 0) ? ret : -1;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }
 
-/*
- * sys_recvmsg — receive into a kernel buffer then scatter to user iovecs.
+/**
+ * recvmsg(2): receive into a kernel buffer then scatter to user iovecs.
+ *
+ * The total iovec length is capped at 64 KiB; control data is not supported.
+ *
+ * @return 0 on success, -1 on failure; td->td_retval[0] holds the byte count
+ *         or -errno (lwIP failures via sock_retval()).
  */
 int sys_recvmsg(struct thread *td, struct sys_recvmsg_args *args)
 {
@@ -1532,13 +1858,18 @@ int sys_recvmsg(struct thread *td, struct sys_recvmsg_args *args)
 	getfd(td, &fd, args->s);
 	if (!fd)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
+		return (-1);
+	}
+	if (fd->fd_type != FD_TYPE_SOCKET)
+	{
+		td->td_retval[0] = -ENOTSOCK;
 		return (-1);
 	}
 
 	if (umsg == NULL)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EFAULT;
 		return (-1);
 	}
 
@@ -1563,7 +1894,7 @@ int sys_recvmsg(struct thread *td, struct sys_recvmsg_args *args)
 	kbuf = kmalloc(total);
 	if (!kbuf)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -ENOMEM;
 		return (-1);
 	}
 
@@ -1597,6 +1928,6 @@ int sys_recvmsg(struct thread *td, struct sys_recvmsg_args *args)
 	}
 
 	kfree(kbuf);
-	td->td_retval[0] = ret;
+	td->td_retval[0] = sock_retval(ret);
 	return (ret < 0 ? -1 : 0);
 }

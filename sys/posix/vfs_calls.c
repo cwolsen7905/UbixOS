@@ -52,6 +52,9 @@
 #include <fs/vfs/mount.h>
 #include <fs/devfs/devfs.h> /* devfs_resolve — device path -> (major, minor) for block mounts */
 
+/* Longest path the VFS path buffers hold, NUL included (FreeBSD PATH_MAX). */
+#define KERN_PATH_MAX 1024
+
 /*
  * One lock for all pipe state.  Pipes were unlocked: with two CPUs, a writer
  * appending (bmake's output) while the reader consumed (grep) let the buffer
@@ -165,12 +168,6 @@ int sys_openat(struct thread *td, struct sys_openat_args *args)
 {
 	return (kern_openat(td, args->fd, args->path, args->flag, (int)args->mode));
 }
-
-/* EAGAIN as user programs see it.  The POSIX layer returns errno values straight
- * to musl, which uses the Linux numbering (EAGAIN 11); <sys/errno.h> here is the
- * FreeBSD set (EAGAIN 35, which musl reads as EDEADLK).  Most common errnos agree
- * between the two; EAGAIN does not. */
-#define UBIX_USER_EAGAIN 11
 
 /**
  * Record one more holder (fork/dup) of pipe end @end (PIPE_END_READ or
@@ -345,7 +342,7 @@ int sys_read(struct thread *td, struct sys_read_args *args)
 			 * "eof on job pipe!" and every sub-make quit. */
 			if (p_fd->bCNT == 0)
 			{
-				td->td_retval[0] = (p_fd->wfdCNT > 0) ? -UBIX_USER_EAGAIN : 0;
+				td->td_retval[0] = (p_fd->wfdCNT > 0) ? -EAGAIN : 0;
 				return (0);
 			}
 		}
@@ -385,7 +382,7 @@ int sys_read(struct thread *td, struct sys_read_args *args)
 			 * sub-make reads the shared token pipe): the data went to them.
 			 * Nothing to read yet, not EOF. */
 			spinUnlock(&g_pipe_lock);
-			td->td_retval[0] = -UBIX_USER_EAGAIN;
+			td->td_retval[0] = -EAGAIN;
 			return (0);
 		}
 		{
@@ -423,7 +420,7 @@ int sys_read(struct thread *td, struct sys_read_args *args)
 	}
 	else if (fd == NULL)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
 		return (-1);
 	}
 	else if (fd->fd != NULL)
@@ -440,7 +437,7 @@ int sys_read(struct thread *td, struct sys_read_args *args)
 	}
 	else
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF; /* no readable object behind the descriptor */
 	}
 	return (0);
 }
@@ -455,7 +452,7 @@ int sys_pread(struct thread *td, struct sys_pread_args *args)
 
 	if (fd == NULL)
 	{
-		td->td_retval[0] = -1;
+		td->td_retval[0] = -EBADF;
 		return (-1);
 	}
 
@@ -606,14 +603,14 @@ int sys_write(struct thread *td, struct sys_write_args *uap)
 		p_buf = (struct pipeBuf *)kmalloc(sizeof(struct pipeBuf));
 		if (!p_buf)
 		{
-			td->td_retval[0] = -1;
+			td->td_retval[0] = -ENOMEM;
 			return (-1);
 		}
 		p_buf->buffer = kmalloc(uap->nbyte);
 		if (!p_buf->buffer)
 		{
 			kfree(p_buf);
-			td->td_retval[0] = -1;
+			td->td_retval[0] = -ENOMEM;
 			return (-1);
 		}
 		p_buf->next = 0x0;
@@ -666,7 +663,7 @@ int sys_write(struct thread *td, struct sys_write_args *uap)
 		}
 		else
 		{
-			td->td_retval[0] = -1;
+			td->td_retval[0] = -EBADF; /* closed or unwritable descriptor */
 		}
 	}
 	return (0x0);
@@ -770,7 +767,7 @@ int sys_getdirentries(struct thread *td, struct sys_getdirentries_args *args)
 
 	if (fd == NULL || fd->fd_type != FD_TYPE_DIR)
 	{
-		td->td_retval[0] = EBADF;
+		td->td_retval[0] = -EBADF;
 		return (EBADF);
 	}
 
@@ -902,6 +899,24 @@ int sys_readlink(struct thread *thr, struct sys_readlink_args *args)
 	}
 }
 
+/**
+ * Report whether @path is too long for the kernel's path buffers.
+ *
+ * The VFS builds canonical paths in KERN_PATH_MAX-byte buffers (FreeBSD's
+ * PATH_MAX); a longer path would be truncated silently.
+ *
+ * @return 1 if @path needs KERN_PATH_MAX bytes or more (NUL included), else 0.
+ */
+static int path_too_long(const char *path)
+{
+	size_t n;
+
+	for (n = 0; n < KERN_PATH_MAX; n++)
+		if (path[n] == '\0')
+			return (0);
+	return (1);
+}
+
 int kern_openat(struct thread *thr, int afd, char *path, int flags, int mode)
 {
 	int error = 0x0;
@@ -909,6 +924,15 @@ int kern_openat(struct thread *thr, int afd, char *path, int flags, int mode)
 	struct file *nfp = 0x0;
 	int oflags = flags;
 	int created = 0;
+
+	/* A path that does not fit the kernel's path buffers (KERN_PATH_MAX bytes,
+	 * NUL included) is ENAMETOOLONG, as on FreeBSD, not a lookup that fails
+	 * with ENOENT after the path was cut short. */
+	if (path_too_long(path))
+	{
+		thr->td_retval[0] = -ENAMETOOLONG;
+		return (ENAMETOOLONG);
+	}
 
 	/*
 	 * Only one of the O_EXEC, O_RDONLY, O_WRONLY and O_RDWR flags
@@ -918,11 +942,13 @@ int kern_openat(struct thread *thr, int afd, char *path, int flags, int mode)
 	{
 		if (flags & O_ACCMODE)
 		{
+			thr->td_retval[0] = -EINVAL;
 			return (EINVAL);
 		}
 	}
 	else if ((flags & O_ACCMODE) == O_ACCMODE)
 	{
+		thr->td_retval[0] = -EINVAL;
 		return (EINVAL);
 	}
 	else
@@ -934,7 +960,9 @@ int kern_openat(struct thread *thr, int afd, char *path, int flags, int mode)
 
 	if (error)
 	{
-		thr->td_retval[0] = error;
+		/* falloc returns a positive errno (ENOMEM, EMFILE); stored as-is it
+		 * read in userland as a successful open of fd 12 or 24. */
+		thr->td_retval[0] = -error;
 		return (error);
 	}
 

@@ -785,7 +785,9 @@ int lwip_connect(int s, const struct sockaddr *name, socklen_t namelen)
 	if (err != ERR_OK)
 	{
 		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_connect(%d) failed, err=%d\n", s, err));
-		sock_set_errno(sock, err_to_errno(err));
+		/* uBix: a RST answering our SYN means nothing listens there; POSIX
+		 * (and FreeBSD) call that ECONNREFUSED, not lwIP's ECONNRESET. */
+		sock_set_errno(sock, err == ERR_RST ? ECONNREFUSED : err_to_errno(err));
 		return -1;
 	}
 

@@ -502,5 +502,7 @@
 #define LWIP_COMPAT_MUTEX_ALLOWED 1
 #define LWIP_TIMEVAL_PRIVATE 0
 #define LWIP_CALLBACK_API 1
-#define LWIP_PROVIDE_ERRNO 1
+/* W-009: lwIP uses the kernel's one errno namespace (<sys/errno.h>, FreeBSD
+ * numbering) instead of its own Linux-numbered table. */
+#define LWIP_ERRNO_INCLUDE <ubixos/errno.h>
 #endif

@@ -41,6 +41,12 @@
 
 #define ARG_COUNT(name) (sizeof(struct name) / sizeof(register_t))
 
+/* W-009 bridge: the kernel's errno is <sys/errno.h> (FreeBSD numbering); musl
+ * still decodes Linux numbers.  These renumber at the userland boundary until
+ * musl moves to FreeBSD values (docs/design/abi-layering.md §4.2, step E2). */
+int errno_bsd_to_user(int e);
+register_t errno_to_user(register_t ret);
+
 /*
  #define SYSCALL_INVALID 0
  #define SYSCALL_VALID   1
