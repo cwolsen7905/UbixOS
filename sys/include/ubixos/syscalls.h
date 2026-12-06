@@ -96,7 +96,6 @@ int sysFgetc(void);
 int sysFopen(void);
 int sysFclose(void);
 int sysMkDir(void);
-int sysRmDir(void);
 
 int sysGetDrives(u_int32_t *ptr);
 int sysGetCwd(void);

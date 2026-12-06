@@ -423,7 +423,7 @@ static void vfs_full_path(const char *path, char *out, size_t outsz)
  * @return 0 on success, -EROFS if the filesystem cannot remove directories,
  *         -EIO if the filesystem refused.
  */
-int sysRmDir(const char *path)
+static int vfs_rmdir_path(const char *path)
 {
 	int r;
 	char fullpath[1024];
@@ -522,7 +522,7 @@ int sys_rmdir(struct thread *td, struct sys_rmdir_args *args)
 		td->td_retval[0] = (r < 0) ? r : -ENOTEMPTY;
 		return (r < 0 ? -r : ENOTEMPTY);
 	}
-	r = sysRmDir(args->path);
+	r = vfs_rmdir_path(args->path);
 	td->td_retval[0] = r;
 	return (-r);
 }
