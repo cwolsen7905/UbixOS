@@ -29,6 +29,7 @@
 #define ERR_NOT_READY 0
 #define ERR_TIMED_OUT 1
 #define INFINITE_TIME 0
+#define SOCKOPT_MAX_LEN 256 /* largest optval sys_setsockopt copies in (lwIP options are <= 16 bytes) */
 
 static struct timeval starttime;
 static struct spinLock netThreadSpinlock = SPIN_LOCK_INITIALIZER;
@@ -1115,6 +1116,11 @@ int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
 	 * which runs in a context with NO user mappings — dereferencing the raw user
 	 * pointer there faults (a wild user address such as 0x18003fa1c).  This is the
 	 * same kernel-buffer pattern sys_connect/sys_read/sys_write already use. */
+	if (args->valsize < 0 || args->valsize > SOCKOPT_MAX_LEN)
+	{
+		td->td_retval[0] = -EINVAL;
+		return (-1);
+	}
 	if (args->val != 0x0 && args->valsize > 0)
 	{
 		kval = kmalloc(args->valsize);
@@ -1126,9 +1132,8 @@ int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
 		memcpy(kval, args->val, args->valsize);
 	}
 
-	td->td_retval[0] =
-	    lwip_setsockopt(fd->socket, args->level, args->name, kval != 0x0 ? kval : args->val, args->valsize);
-	td->td_retval[0] = 0;
+	td->td_retval[0] = sock_retval(
+	    lwip_setsockopt(fd->socket, args->level, args->name, kval != 0x0 ? kval : args->val, args->valsize));
 
 	if (kval != 0x0)
 		kfree(kval);
