@@ -414,8 +414,18 @@ static void vfs_full_path(const char *path, char *out, size_t outsz)
 	vfs_canon_path(out);
 }
 
-void sysRmDir(const char *path)
+/**
+ * Remove the directory @path through its filesystem's vfsRemDir hook.
+ *
+ * Emptiness is checked by the caller (sys_rmdir); this only reports whether
+ * the filesystem removed the entry.
+ *
+ * @return 0 on success, -EROFS if the filesystem cannot remove directories,
+ *         -EIO if the filesystem refused.
+ */
+int sysRmDir(const char *path)
 {
+	int r;
 	char fullpath[1024];
 	const char *dir_path = 0x0;
 	struct vfs_mountPoint *mp = 0x0;
@@ -429,7 +439,7 @@ void sysRmDir(const char *path)
 
 	mp = vfs_findMount(fullpath);
 	if (mp == 0x0 || mp->fs == 0x0 || mp->fs->vfsRemDir == 0x0)
-		return;
+		return (-EROFS);
 
 	size_t mlen = strlen(mp->mountPoint);
 	dir_path = (mlen > 1) ? fullpath + mlen : fullpath;
@@ -437,9 +447,35 @@ void sysRmDir(const char *path)
 		dir_path = "/";
 
 	spinLock(&vfs_io_lock);
-	mp->fs->vfsRemDir(dir_path, mp);
+	r = mp->fs->vfsRemDir(dir_path, mp);
 	spinUnlock(&vfs_io_lock);
 	vnc_invalidate(fullpath, 1);
+	return (r < 0 ? -EIO : 0);
+}
+
+/**
+ * Report whether the open directory @dir holds anything besides "." and "..".
+ *
+ * @return 1 if it has another entry, 0 if empty, -ENOMEM on allocation failure.
+ */
+static int vfs_dir_has_entries(kDIR_t *dir)
+{
+	struct kdirent *ent;
+	int found = 0;
+
+	ent = kmalloc(sizeof(*ent)); /* ~270 bytes: keep it off the kernel stack (K-10) */
+	if (ent == 0x0)
+		return (-ENOMEM);
+	while (vfs_readdir(dir, ent) == 0)
+	{
+		if (strcmp(ent->d_name, ".") != 0 && strcmp(ent->d_name, "..") != 0)
+		{
+			found = 1;
+			break;
+		}
+	}
+	kfree(ent);
+	return (found);
 }
 
 int sys_mkdir(struct thread *td, struct sys_mkdir_args *args)
@@ -461,14 +497,14 @@ int sys_mkdir(struct thread *td, struct sys_mkdir_args *args)
 int sys_rmdir(struct thread *td, struct sys_rmdir_args *args)
 {
 	kDIR_t *dir;
+	int r;
 
 	if (args->path == 0x0)
 	{
 		td->td_retval[0] = -EFAULT;
 		return (EFAULT);
 	}
-	/* sysRmDir() is void and can't report failure, so removing a missing dir used
-	 * to report success.  Probe first: a missing path must return -ENOENT (not a
+	/* Probe first: a missing path must return -ENOENT (not a
 	 * blanket -1, which musl decodes as EPERM).  vfs_opendir also fails for a
 	 * non-directory, which is close enough for the common "no such dir" case. */
 	dir = vfs_opendir(args->path);
@@ -477,10 +513,18 @@ int sys_rmdir(struct thread *td, struct sys_rmdir_args *args)
 		td->td_retval[0] = -ENOENT;
 		return (ENOENT);
 	}
+	/* The filesystem refuses a non-empty directory too, but its failure only
+	 * says "refused"; check here so the caller gets ENOTEMPTY. */
+	r = vfs_dir_has_entries(dir);
 	vfs_closedir(dir);
-	sysRmDir(args->path);
-	td->td_retval[0] = 0;
-	return (0);
+	if (r != 0)
+	{
+		td->td_retval[0] = (r < 0) ? r : -ENOTEMPTY;
+		return (r < 0 ? -r : ENOTEMPTY);
+	}
+	r = sysRmDir(args->path);
+	td->td_retval[0] = r;
+	return (-r);
 }
 
 int sys_fseek(struct thread *td, struct sys_fseek_args *args)

@@ -79,131 +79,140 @@
 #endif
 
 #if LWIP_IPV4
-#define IP4ADDR_PORT_TO_SOCKADDR(sin, ipaddr, port)                                                                                                                                                                                                            \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		(sin)->sin_len = sizeof(struct sockaddr_in);                                                                                                                                                                                                   \
-		(sin)->sin_family = AF_INET;                                                                                                                                                                                                                   \
-		(sin)->sin_port = lwip_htons((port));                                                                                                                                                                                                          \
-		inet_addr_from_ip4addr(&(sin)->sin_addr, ipaddr);                                                                                                                                                                                              \
-		memset((sin)->sin_zero, 0, SIN_ZERO_LEN);                                                                                                                                                                                                      \
+#define IP4ADDR_PORT_TO_SOCKADDR(sin, ipaddr, port)                                                                    \
+	do                                                                                                             \
+	{                                                                                                              \
+		(sin)->sin_len = sizeof(struct sockaddr_in);                                                           \
+		(sin)->sin_family = AF_INET;                                                                           \
+		(sin)->sin_port = lwip_htons((port));                                                                  \
+		inet_addr_from_ip4addr(&(sin)->sin_addr, ipaddr);                                                      \
+		memset((sin)->sin_zero, 0, SIN_ZERO_LEN);                                                              \
 	} while (0)
-#define SOCKADDR4_TO_IP4ADDR_PORT(sin, ipaddr, port)                                                                                                                                                                                                           \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		inet_addr_to_ip4addr(ip_2_ip4(ipaddr), &((sin)->sin_addr));                                                                                                                                                                                    \
-		(port) = lwip_ntohs((sin)->sin_port);                                                                                                                                                                                                          \
+#define SOCKADDR4_TO_IP4ADDR_PORT(sin, ipaddr, port)                                                                   \
+	do                                                                                                             \
+	{                                                                                                              \
+		inet_addr_to_ip4addr(ip_2_ip4(ipaddr), &((sin)->sin_addr));                                            \
+		(port) = lwip_ntohs((sin)->sin_port);                                                                  \
 	} while (0)
 #endif /* LWIP_IPV4 */
 
 #if LWIP_IPV6
-#define IP6ADDR_PORT_TO_SOCKADDR(sin6, ipaddr, port)                                                                                                                                                                                                           \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		(sin6)->sin6_len = sizeof(struct sockaddr_in6);                                                                                                                                                                                                \
-		(sin6)->sin6_family = AF_INET6;                                                                                                                                                                                                                \
-		(sin6)->sin6_port = lwip_htons((port));                                                                                                                                                                                                        \
-		(sin6)->sin6_flowinfo = 0;                                                                                                                                                                                                                     \
-		inet6_addr_from_ip6addr(&(sin6)->sin6_addr, ipaddr);                                                                                                                                                                                           \
-		(sin6)->sin6_scope_id = 0;                                                                                                                                                                                                                     \
+#define IP6ADDR_PORT_TO_SOCKADDR(sin6, ipaddr, port)                                                                   \
+	do                                                                                                             \
+	{                                                                                                              \
+		(sin6)->sin6_len = sizeof(struct sockaddr_in6);                                                        \
+		(sin6)->sin6_family = AF_INET6;                                                                        \
+		(sin6)->sin6_port = lwip_htons((port));                                                                \
+		(sin6)->sin6_flowinfo = 0;                                                                             \
+		inet6_addr_from_ip6addr(&(sin6)->sin6_addr, ipaddr);                                                   \
+		(sin6)->sin6_scope_id = 0;                                                                             \
 	} while (0)
-#define SOCKADDR6_TO_IP6ADDR_PORT(sin6, ipaddr, port)                                                                                                                                                                                                          \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		inet6_addr_to_ip6addr(ip_2_ip6(ipaddr), &((sin6)->sin6_addr));                                                                                                                                                                                 \
-		(port) = lwip_ntohs((sin6)->sin6_port);                                                                                                                                                                                                        \
+#define SOCKADDR6_TO_IP6ADDR_PORT(sin6, ipaddr, port)                                                                  \
+	do                                                                                                             \
+	{                                                                                                              \
+		inet6_addr_to_ip6addr(ip_2_ip6(ipaddr), &((sin6)->sin6_addr));                                         \
+		(port) = lwip_ntohs((sin6)->sin6_port);                                                                \
 	} while (0)
 #endif /* LWIP_IPV6 */
 
 #if LWIP_IPV4 && LWIP_IPV6
 static void sockaddr_to_ipaddr_port(const struct sockaddr *sockaddr, ip_addr_t *ipaddr, u16_t *port);
 
-#define IS_SOCK_ADDR_LEN_VALID(namelen) (((namelen) == sizeof(struct sockaddr_in)) || ((namelen) == sizeof(struct sockaddr_in6)))
+#define IS_SOCK_ADDR_LEN_VALID(namelen)                                                                                \
+	(((namelen) == sizeof(struct sockaddr_in)) || ((namelen) == sizeof(struct sockaddr_in6)))
 #define IS_SOCK_ADDR_TYPE_VALID(name) (((name)->sa_family == AF_INET) || ((name)->sa_family == AF_INET6))
-#define SOCK_ADDR_TYPE_MATCH(name, sock) ((((name)->sa_family == AF_INET) && !(NETCONNTYPE_ISIPV6((sock)->conn->type))) || (((name)->sa_family == AF_INET6) && (NETCONNTYPE_ISIPV6((sock)->conn->type))))
-#define IPADDR_PORT_TO_SOCKADDR(sockaddr, ipaddr, port)                                                                                                                                                                                                        \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		if (IP_IS_V6(ipaddr))                                                                                                                                                                                                                          \
-		{                                                                                                                                                                                                                                              \
-			IP6ADDR_PORT_TO_SOCKADDR((struct sockaddr_in6 *)(void *)(sockaddr), ip_2_ip6(ipaddr), port);                                                                                                                                           \
-		}                                                                                                                                                                                                                                              \
-		else                                                                                                                                                                                                                                           \
-		{                                                                                                                                                                                                                                              \
-			IP4ADDR_PORT_TO_SOCKADDR((struct sockaddr_in *)(void *)(sockaddr), ip_2_ip4(ipaddr), port);                                                                                                                                            \
-		}                                                                                                                                                                                                                                              \
+#define SOCK_ADDR_TYPE_MATCH(name, sock)                                                                               \
+	((((name)->sa_family == AF_INET) && !(NETCONNTYPE_ISIPV6((sock)->conn->type))) ||                              \
+	 (((name)->sa_family == AF_INET6) && (NETCONNTYPE_ISIPV6((sock)->conn->type))))
+#define IPADDR_PORT_TO_SOCKADDR(sockaddr, ipaddr, port)                                                                \
+	do                                                                                                             \
+	{                                                                                                              \
+		if (IP_IS_V6(ipaddr))                                                                                  \
+		{                                                                                                      \
+			IP6ADDR_PORT_TO_SOCKADDR((struct sockaddr_in6 *)(void *)(sockaddr), ip_2_ip6(ipaddr), port);   \
+		}                                                                                                      \
+		else                                                                                                   \
+		{                                                                                                      \
+			IP4ADDR_PORT_TO_SOCKADDR((struct sockaddr_in *)(void *)(sockaddr), ip_2_ip4(ipaddr), port);    \
+		}                                                                                                      \
 	} while (0)
 #define SOCKADDR_TO_IPADDR_PORT(sockaddr, ipaddr, port) sockaddr_to_ipaddr_port(sockaddr, ipaddr, &(port))
-#define DOMAIN_TO_NETCONN_TYPE(domain, type) (((domain) == AF_INET) ? (type) : (enum netconn_type)((type) | NETCONN_TYPE_IPV6))
+#define DOMAIN_TO_NETCONN_TYPE(domain, type)                                                                           \
+	(((domain) == AF_INET) ? (type) : (enum netconn_type)((type) | NETCONN_TYPE_IPV6))
 #elif LWIP_IPV6 /* LWIP_IPV4 && LWIP_IPV6 */
 #define IS_SOCK_ADDR_LEN_VALID(namelen) ((namelen) == sizeof(struct sockaddr_in6))
 #define IS_SOCK_ADDR_TYPE_VALID(name) ((name)->sa_family == AF_INET6)
 #define SOCK_ADDR_TYPE_MATCH(name, sock) 1
-#define IPADDR_PORT_TO_SOCKADDR(sockaddr, ipaddr, port) IP6ADDR_PORT_TO_SOCKADDR((struct sockaddr_in6 *)(void *)(sockaddr), ip_2_ip6(ipaddr), port)
-#define SOCKADDR_TO_IPADDR_PORT(sockaddr, ipaddr, port) SOCKADDR6_TO_IP6ADDR_PORT((const struct sockaddr_in6 *)(const void *)(sockaddr), ipaddr, port)
+#define IPADDR_PORT_TO_SOCKADDR(sockaddr, ipaddr, port)                                                                \
+	IP6ADDR_PORT_TO_SOCKADDR((struct sockaddr_in6 *)(void *)(sockaddr), ip_2_ip6(ipaddr), port)
+#define SOCKADDR_TO_IPADDR_PORT(sockaddr, ipaddr, port)                                                                \
+	SOCKADDR6_TO_IP6ADDR_PORT((const struct sockaddr_in6 *)(const void *)(sockaddr), ipaddr, port)
 #define DOMAIN_TO_NETCONN_TYPE(domain, netconn_type) (netconn_type)
 #else /*-> LWIP_IPV4: LWIP_IPV4 && LWIP_IPV6 */
 #define IS_SOCK_ADDR_LEN_VALID(namelen) ((namelen) == sizeof(struct sockaddr_in))
 #define IS_SOCK_ADDR_TYPE_VALID(name) ((name)->sa_family == AF_INET)
 #define SOCK_ADDR_TYPE_MATCH(name, sock) 1
-#define IPADDR_PORT_TO_SOCKADDR(sockaddr, ipaddr, port) IP4ADDR_PORT_TO_SOCKADDR((struct sockaddr_in *)(void *)(sockaddr), ip_2_ip4(ipaddr), port)
-#define SOCKADDR_TO_IPADDR_PORT(sockaddr, ipaddr, port) SOCKADDR4_TO_IP4ADDR_PORT((const struct sockaddr_in *)(const void *)(sockaddr), ipaddr, port)
+#define IPADDR_PORT_TO_SOCKADDR(sockaddr, ipaddr, port)                                                                \
+	IP4ADDR_PORT_TO_SOCKADDR((struct sockaddr_in *)(void *)(sockaddr), ip_2_ip4(ipaddr), port)
+#define SOCKADDR_TO_IPADDR_PORT(sockaddr, ipaddr, port)                                                                \
+	SOCKADDR4_TO_IP4ADDR_PORT((const struct sockaddr_in *)(const void *)(sockaddr), ipaddr, port)
 #define DOMAIN_TO_NETCONN_TYPE(domain, netconn_type) (netconn_type)
 #endif /* LWIP_IPV6 */
 
 #define IS_SOCK_ADDR_TYPE_VALID_OR_UNSPEC(name) (((name)->sa_family == AF_UNSPEC) || IS_SOCK_ADDR_TYPE_VALID(name))
-#define SOCK_ADDR_TYPE_MATCH_OR_UNSPEC(name, sock) (((name)->sa_family == AF_UNSPEC) || SOCK_ADDR_TYPE_MATCH(name, sock))
+#define SOCK_ADDR_TYPE_MATCH_OR_UNSPEC(name, sock)                                                                     \
+	(((name)->sa_family == AF_UNSPEC) || SOCK_ADDR_TYPE_MATCH(name, sock))
 #define IS_SOCK_ADDR_ALIGNED(name) ((((mem_ptr_t)(name)) % 4) == 0)
 
-#define LWIP_SOCKOPT_CHECK_OPTLEN(optlen, opttype)                                                                                                                                                                                                             \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		if ((optlen) < sizeof(opttype))                                                                                                                                                                                                                \
-		{                                                                                                                                                                                                                                              \
-			return EINVAL;                                                                                                                                                                                                                         \
-		}                                                                                                                                                                                                                                              \
+#define LWIP_SOCKOPT_CHECK_OPTLEN(optlen, opttype)                                                                     \
+	do                                                                                                             \
+	{                                                                                                              \
+		if ((optlen) < sizeof(opttype))                                                                        \
+		{                                                                                                      \
+			return EINVAL;                                                                                 \
+		}                                                                                                      \
 	} while (0)
-#define LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, opttype)                                                                                                                                                                                                  \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		LWIP_SOCKOPT_CHECK_OPTLEN(optlen, opttype);                                                                                                                                                                                                    \
-		if ((sock)->conn == NULL)                                                                                                                                                                                                                      \
-		{                                                                                                                                                                                                                                              \
-			return EINVAL;                                                                                                                                                                                                                         \
-		}                                                                                                                                                                                                                                              \
+#define LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, opttype)                                                          \
+	do                                                                                                             \
+	{                                                                                                              \
+		LWIP_SOCKOPT_CHECK_OPTLEN(optlen, opttype);                                                            \
+		if ((sock)->conn == NULL)                                                                              \
+		{                                                                                                      \
+			return EINVAL;                                                                                 \
+		}                                                                                                      \
 	} while (0)
-#define LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, opttype)                                                                                                                                                                                              \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		LWIP_SOCKOPT_CHECK_OPTLEN(optlen, opttype);                                                                                                                                                                                                    \
-		if (((sock)->conn == NULL) || ((sock)->conn->pcb.tcp == NULL))                                                                                                                                                                                 \
-		{                                                                                                                                                                                                                                              \
-			return EINVAL;                                                                                                                                                                                                                         \
-		}                                                                                                                                                                                                                                              \
+#define LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, opttype)                                                      \
+	do                                                                                                             \
+	{                                                                                                              \
+		LWIP_SOCKOPT_CHECK_OPTLEN(optlen, opttype);                                                            \
+		if (((sock)->conn == NULL) || ((sock)->conn->pcb.tcp == NULL))                                         \
+		{                                                                                                      \
+			return EINVAL;                                                                                 \
+		}                                                                                                      \
 	} while (0)
-#define LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, opttype, netconntype)                                                                                                                                                                            \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, opttype);                                                                                                                                                                                     \
-		if (NETCONNTYPE_GROUP(netconn_type((sock)->conn)) != netconntype)                                                                                                                                                                              \
-		{                                                                                                                                                                                                                                              \
-			return ENOPROTOOPT;                                                                                                                                                                                                                    \
-		}                                                                                                                                                                                                                                              \
+#define LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, opttype, netconntype)                                    \
+	do                                                                                                             \
+	{                                                                                                              \
+		LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, opttype);                                             \
+		if (NETCONNTYPE_GROUP(netconn_type((sock)->conn)) != netconntype)                                      \
+		{                                                                                                      \
+			return ENOPROTOOPT;                                                                            \
+		}                                                                                                      \
 	} while (0)
 
 #define LWIP_SETGETSOCKOPT_DATA_VAR_REF(name) API_VAR_REF(name)
 #define LWIP_SETGETSOCKOPT_DATA_VAR_DECLARE(name) API_VAR_DECLARE(struct lwip_setgetsockopt_data, name)
 #define LWIP_SETGETSOCKOPT_DATA_VAR_FREE(name) API_VAR_FREE(MEMP_SOCKET_SETGETSOCKOPT_DATA, name)
 #if LWIP_MPU_COMPATIBLE
-#define LWIP_SETGETSOCKOPT_DATA_VAR_ALLOC(name, sock)                                                                                                                                                                                                          \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		name = (struct lwip_setgetsockopt_data *)memp_malloc(MEMP_SOCKET_SETGETSOCKOPT_DATA);                                                                                                                                                          \
-		if (name == NULL)                                                                                                                                                                                                                              \
-		{                                                                                                                                                                                                                                              \
-			sock_set_errno(sock, ENOMEM);                                                                                                                                                                                                          \
-			return -1;                                                                                                                                                                                                                             \
-		}                                                                                                                                                                                                                                              \
+#define LWIP_SETGETSOCKOPT_DATA_VAR_ALLOC(name, sock)                                                                  \
+	do                                                                                                             \
+	{                                                                                                              \
+		name = (struct lwip_setgetsockopt_data *)memp_malloc(MEMP_SOCKET_SETGETSOCKOPT_DATA);                  \
+		if (name == NULL)                                                                                      \
+		{                                                                                                      \
+			sock_set_errno(sock, ENOMEM);                                                                  \
+			return -1;                                                                                     \
+		}                                                                                                      \
 	} while (0)
 #else /* LWIP_MPU_COMPATIBLE */
 #define LWIP_SETGETSOCKOPT_DATA_VAR_ALLOC(name, sock)
@@ -215,14 +224,15 @@ static void sockaddr_to_ipaddr_port(const struct sockaddr *sockaddr, ip_addr_t *
 #define LWIP_SO_SNDRCVTIMEO_GET_MS(optval) ((s32_t) * (const int *)(optval))
 #else
 #define LWIP_SO_SNDRCVTIMEO_OPTTYPE struct timeval
-#define LWIP_SO_SNDRCVTIMEO_SET(optval, val)                                                                                                                                                                                                                   \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		s32_t loc = (val);                                                                                                                                                                                                                             \
-		((struct timeval *)(optval))->tv_sec = (loc) / 1000U;                                                                                                                                                                                          \
-		((struct timeval *)(optval))->tv_usec = ((loc) % 1000U) * 1000U;                                                                                                                                                                               \
+#define LWIP_SO_SNDRCVTIMEO_SET(optval, val)                                                                           \
+	do                                                                                                             \
+	{                                                                                                              \
+		s32_t loc = (val);                                                                                     \
+		((struct timeval *)(optval))->tv_sec = (loc) / 1000U;                                                  \
+		((struct timeval *)(optval))->tv_usec = ((loc) % 1000U) * 1000U;                                       \
 	} while (0)
-#define LWIP_SO_SNDRCVTIMEO_GET_MS(optval) ((((const struct timeval *)(optval))->tv_sec * 1000U) + (((const struct timeval *)(optval))->tv_usec / 1000U))
+#define LWIP_SO_SNDRCVTIMEO_GET_MS(optval)                                                                             \
+	((((const struct timeval *)(optval))->tv_sec * 1000U) + (((const struct timeval *)(optval))->tv_usec / 1000U))
 #endif
 
 #define NUM_SOCKETS MEMP_NUM_NETCONN
@@ -333,25 +343,25 @@ static volatile int select_cb_ctr;
 
 #if LWIP_SOCKET_SET_ERRNO
 #ifndef set_errno
-#define set_errno(err)                                                                                                                                                                                                                                         \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		if (err)                                                                                                                                                                                                                                       \
-		{                                                                                                                                                                                                                                              \
-			errno = (err);                                                                                                                                                                                                                         \
-		}                                                                                                                                                                                                                                              \
+#define set_errno(err)                                                                                                 \
+	do                                                                                                             \
+	{                                                                                                              \
+		if (err)                                                                                               \
+		{                                                                                                      \
+			errno = (err);                                                                                 \
+		}                                                                                                      \
 	} while (0)
 #endif
 #else /* LWIP_SOCKET_SET_ERRNO */
 #define set_errno(err)
 #endif /* LWIP_SOCKET_SET_ERRNO */
 
-#define sock_set_errno(sk, e)                                                                                                                                                                                                                                  \
-	do                                                                                                                                                                                                                                                     \
-	{                                                                                                                                                                                                                                                      \
-		const int sockerr = (e);                                                                                                                                                                                                                       \
-		sk->err = (u8_t)sockerr;                                                                                                                                                                                                                       \
-		set_errno(sockerr);                                                                                                                                                                                                                            \
+#define sock_set_errno(sk, e)                                                                                          \
+	do                                                                                                             \
+	{                                                                                                              \
+		const int sockerr = (e);                                                                               \
+		sk->err = (u8_t)sockerr;                                                                               \
+		set_errno(sockerr);                                                                                    \
 	} while (0)
 
 /* Forward declaration of some functions */
@@ -571,7 +581,8 @@ int lwip_accept(int s, struct sockaddr *addr, socklen_t *addrlen)
 		sock_set_errno(sock, ENFILE);
 		return -1;
 	}
-	LWIP_ASSERT("invalid socket index", (newsock >= LWIP_SOCKET_OFFSET) && (newsock < NUM_SOCKETS + LWIP_SOCKET_OFFSET));
+	LWIP_ASSERT("invalid socket index",
+	            (newsock >= LWIP_SOCKET_OFFSET) && (newsock < NUM_SOCKETS + LWIP_SOCKET_OFFSET));
 	LWIP_ASSERT("newconn->callback == event_callback", newconn->callback == event_callback);
 	nsock = &sockets[newsock - LWIP_SOCKET_OFFSET];
 
@@ -644,7 +655,10 @@ int lwip_bind(int s, const struct sockaddr *name, socklen_t namelen)
 	}
 
 	/* check size, family and alignment of 'name' */
-	LWIP_ERROR("lwip_bind: invalid address", (IS_SOCK_ADDR_LEN_VALID(namelen) && IS_SOCK_ADDR_TYPE_VALID(name) && IS_SOCK_ADDR_ALIGNED(name)), sock_set_errno(sock, err_to_errno(ERR_ARG)); return -1;);
+	LWIP_ERROR("lwip_bind: invalid address",
+	           (IS_SOCK_ADDR_LEN_VALID(namelen) && IS_SOCK_ADDR_TYPE_VALID(name) && IS_SOCK_ADDR_ALIGNED(name)),
+	           sock_set_errno(sock, err_to_errno(ERR_ARG));
+	           return -1;);
 	LWIP_UNUSED_ARG(namelen);
 
 	SOCKADDR_TO_IPADDR_PORT(name, &local_addr, local_port);
@@ -745,7 +759,11 @@ int lwip_connect(int s, const struct sockaddr *name, socklen_t namelen)
 		u16_t remote_port;
 
 		/* check size, family and alignment of 'name' */
-		LWIP_ERROR("lwip_connect: invalid address", IS_SOCK_ADDR_LEN_VALID(namelen) && IS_SOCK_ADDR_TYPE_VALID_OR_UNSPEC(name) && IS_SOCK_ADDR_ALIGNED(name), sock_set_errno(sock, err_to_errno(ERR_ARG)); return -1;);
+		LWIP_ERROR("lwip_connect: invalid address",
+		           IS_SOCK_ADDR_LEN_VALID(namelen) && IS_SOCK_ADDR_TYPE_VALID_OR_UNSPEC(name) &&
+		               IS_SOCK_ADDR_ALIGNED(name),
+		           sock_set_errno(sock, err_to_errno(ERR_ARG));
+		           return -1;);
 
 		SOCKADDR_TO_IPADDR_PORT(name, &remote_addr, remote_port);
 		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_connect(%d, addr=", s));
@@ -767,7 +785,9 @@ int lwip_connect(int s, const struct sockaddr *name, socklen_t namelen)
 	if (err != ERR_OK)
 	{
 		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_connect(%d) failed, err=%d\n", s, err));
-		sock_set_errno(sock, err_to_errno(err));
+		/* uBix: a RST answering our SYN means nothing listens there; POSIX
+		 * (and FreeBSD) call that ECONNREFUSED, not lwIP's ECONNRESET. */
+		sock_set_errno(sock, err == ERR_RST ? ECONNREFUSED : err_to_errno(err));
 		return -1;
 	}
 
@@ -885,7 +905,9 @@ int lwip_recvfrom(int s, void *mem, size_t len, int flags, struct sockaddr *from
 					return off;
 				}
 				/* We should really do some error checking here. */
-				LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_recvfrom(%d): buf == NULL, error is \"%s\"!\n", s, lwip_strerr(err)));
+				LWIP_DEBUGF(
+				    SOCKETS_DEBUG,
+				    ("lwip_recvfrom(%d): buf == NULL, error is \"%s\"!\n", s, lwip_strerr(err)));
 				sock_set_errno(sock, err_to_errno(err));
 				if (err == ERR_CLSD)
 				{
@@ -909,7 +931,12 @@ int lwip_recvfrom(int s, void *mem, size_t len, int flags, struct sockaddr *from
 			p = ((struct netbuf *)buf)->p;
 		}
 		buflen = p->tot_len;
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_recvfrom: buflen=%" U16_F " len=%" SZT_F " off=%d sock->lastoffset=%" U16_F "\n", buflen, len, off, sock->lastoffset));
+		LWIP_DEBUGF(SOCKETS_DEBUG,
+		            ("lwip_recvfrom: buflen=%" U16_F " len=%" SZT_F " off=%d sock->lastoffset=%" U16_F "\n",
+		             buflen,
+		             len,
+		             off,
+		             sock->lastoffset));
 
 		buflen -= sock->lastoffset;
 
@@ -932,7 +959,8 @@ int lwip_recvfrom(int s, void *mem, size_t len, int flags, struct sockaddr *from
 		{
 			LWIP_ASSERT("invalid copylen, len would underflow", len >= copylen);
 			len -= copylen;
-			if ((len <= 0) || (p->flags & PBUF_FLAG_PUSH) || (sock->rcvevent <= 0) || ((flags & MSG_PEEK) != 0))
+			if ((len <= 0) || (p->flags & PBUF_FLAG_PUSH) || (sock->rcvevent <= 0) ||
+			    ((flags & MSG_PEEK) != 0))
 			{
 				done = 1;
 			}
@@ -1059,7 +1087,8 @@ int lwip_send(int s, const void *data, size_t size, int flags)
 #endif /* (LWIP_UDP || LWIP_RAW) */
 	}
 
-	write_flags = NETCONN_COPY | ((flags & MSG_MORE) ? NETCONN_MORE : 0) | ((flags & MSG_DONTWAIT) ? NETCONN_DONTBLOCK : 0);
+	write_flags =
+	    NETCONN_COPY | ((flags & MSG_MORE) ? NETCONN_MORE : 0) | ((flags & MSG_DONTWAIT) ? NETCONN_DONTBLOCK : 0);
 	written = 0;
 	err = netconn_write_partly(sock->conn, data, size, write_flags, &written);
 
@@ -1085,17 +1114,22 @@ int lwip_sendmsg(int s, const struct msghdr *msg, int flags)
 		return -1;
 	}
 
-	LWIP_ERROR("lwip_sendmsg: invalid msghdr", msg != NULL, sock_set_errno(sock, err_to_errno(ERR_ARG)); return -1;);
+	LWIP_ERROR("lwip_sendmsg: invalid msghdr", msg != NULL, sock_set_errno(sock, err_to_errno(ERR_ARG));
+	           return -1;);
 
 	LWIP_UNUSED_ARG(msg->msg_control);
 	LWIP_UNUSED_ARG(msg->msg_controllen);
 	LWIP_UNUSED_ARG(msg->msg_flags);
-	LWIP_ERROR("lwip_sendmsg: invalid msghdr iov", (msg->msg_iov != NULL && msg->msg_iovlen != 0), sock_set_errno(sock, err_to_errno(ERR_ARG)); return -1;);
+	LWIP_ERROR("lwip_sendmsg: invalid msghdr iov",
+	           (msg->msg_iov != NULL && msg->msg_iovlen != 0),
+	           sock_set_errno(sock, err_to_errno(ERR_ARG));
+	           return -1;);
 
 	if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) == NETCONN_TCP)
 	{
 #if LWIP_TCP
-		write_flags = NETCONN_COPY | ((flags & MSG_MORE) ? NETCONN_MORE : 0) | ((flags & MSG_DONTWAIT) ? NETCONN_DONTBLOCK : 0);
+		write_flags = NETCONN_COPY | ((flags & MSG_MORE) ? NETCONN_MORE : 0) |
+		              ((flags & MSG_DONTWAIT) ? NETCONN_DONTBLOCK : 0);
 
 		for (i = 0; i < msg->msg_iovlen; i++)
 		{
@@ -1105,7 +1139,8 @@ int lwip_sendmsg(int s, const struct msghdr *msg, int flags)
 				apiflags |= NETCONN_MORE;
 			}
 			written = 0;
-			err = netconn_write_partly(sock->conn, msg->msg_iov[i].iov_base, msg->msg_iov[i].iov_len, write_flags, &written);
+			err = netconn_write_partly(
+			    sock->conn, msg->msg_iov[i].iov_base, msg->msg_iov[i].iov_len, write_flags, &written);
 			if (err == ERR_OK)
 			{
 				size += written;
@@ -1113,7 +1148,8 @@ int lwip_sendmsg(int s, const struct msghdr *msg, int flags)
 				if (written != msg->msg_iov[i].iov_len)
 					break;
 			}
-			/* none of this IO vector was accepted, but previous was, return partial write and conceal ERR_WOULDBLOCK */
+			/* none of this IO vector was accepted, but previous was, return partial write and conceal
+			 * ERR_WOULDBLOCK */
 			else if (err == ERR_WOULDBLOCK && size > 0)
 			{
 				err = ERR_OK;
@@ -1139,7 +1175,11 @@ int lwip_sendmsg(int s, const struct msghdr *msg, int flags)
 		struct netbuf *chain_buf;
 
 		LWIP_UNUSED_ARG(flags);
-		LWIP_ERROR("lwip_sendmsg: invalid msghdr name", (((msg->msg_name == NULL) && (msg->msg_namelen == 0)) || IS_SOCK_ADDR_LEN_VALID(msg->msg_namelen)), sock_set_errno(sock, err_to_errno(ERR_ARG)); return -1;);
+		LWIP_ERROR(
+		    "lwip_sendmsg: invalid msghdr name",
+		    (((msg->msg_name == NULL) && (msg->msg_namelen == 0)) || IS_SOCK_ADDR_LEN_VALID(msg->msg_namelen)),
+		    sock_set_errno(sock, err_to_errno(ERR_ARG));
+		    return -1;);
 
 		/* initialize chain buffer with destination */
 		chain_buf = netbuf_new();
@@ -1170,12 +1210,15 @@ int lwip_sendmsg(int s, const struct msghdr *msg, int flags)
 			size_t offset = 0;
 			for (i = 0; i < msg->msg_iovlen; i++)
 			{
-				MEMCPY(&((u8_t *)chain_buf->p->payload)[offset], msg->msg_iov[i].iov_base, msg->msg_iov[i].iov_len);
+				MEMCPY(&((u8_t *)chain_buf->p->payload)[offset],
+				       msg->msg_iov[i].iov_base,
+				       msg->msg_iov[i].iov_len);
 				offset += msg->msg_iov[i].iov_len;
 			}
 #if LWIP_CHECKSUM_ON_COPY
 			{
-				/* This can be improved by using LWIP_CHKSUM_COPY() and aggregating the checksum for each IO vector */
+				/* This can be improved by using LWIP_CHKSUM_COPY() and aggregating the checksum for
+				 * each IO vector */
 				u16_t chksum = ~inet_chksum_pbuf(chain_buf->p);
 				netbuf_set_chksum(chain_buf, chksum);
 			}
@@ -1269,7 +1312,11 @@ int lwip_sendto(int s, const void *data, size_t size, int flags, const struct so
 	/* @todo: split into multiple sendto's? */
 	LWIP_ASSERT("lwip_sendto: size must fit in u16_t", size <= 0xffff);
 	short_size = (u16_t)size;
-	LWIP_ERROR("lwip_sendto: invalid address", (((to == NULL) && (tolen == 0)) || (IS_SOCK_ADDR_LEN_VALID(tolen) && IS_SOCK_ADDR_TYPE_VALID(to) && IS_SOCK_ADDR_ALIGNED(to))), sock_set_errno(sock, err_to_errno(ERR_ARG)); return -1;);
+	LWIP_ERROR("lwip_sendto: invalid address",
+	           (((to == NULL) && (tolen == 0)) ||
+	            (IS_SOCK_ADDR_LEN_VALID(tolen) && IS_SOCK_ADDR_TYPE_VALID(to) && IS_SOCK_ADDR_ALIGNED(to))),
+	           sock_set_errno(sock, err_to_errno(ERR_ARG));
+	           return -1;);
 	LWIP_UNUSED_ARG(tolen);
 
 	/* initialize a buffer */
@@ -1288,7 +1335,8 @@ int lwip_sendto(int s, const void *data, size_t size, int flags, const struct so
 	}
 	netbuf_fromport(&buf) = remote_port;
 
-	LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_sendto(%d, data=%p, short_size=%" U16_F ", flags=0x%x to=", s, data, short_size, flags));
+	LWIP_DEBUGF(SOCKETS_DEBUG,
+	            ("lwip_sendto(%d, data=%p, short_size=%" U16_F ", flags=0x%x to=", s, data, short_size, flags));
 	ip_addr_debug_print(SOCKETS_DEBUG, &buf.addr);
 	LWIP_DEBUGF(SOCKETS_DEBUG, (" port=%" U16_F "\n", remote_port));
 
@@ -1349,22 +1397,34 @@ int lwip_socket(int domain, int type, int protocol)
 	/* create a netconn */
 	switch (type)
 	{
-	case SOCK_RAW:
-		conn = netconn_new_with_proto_and_callback(DOMAIN_TO_NETCONN_TYPE(domain, NETCONN_RAW), (u8_t)protocol, event_callback);
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_socket(%s, SOCK_RAW, %d) = ", domain == PF_INET ? "PF_INET" : "UNKNOWN", protocol));
-		break;
-	case SOCK_DGRAM:
-		conn = netconn_new_with_callback(DOMAIN_TO_NETCONN_TYPE(domain, ((protocol == IPPROTO_UDPLITE) ? NETCONN_UDPLITE : NETCONN_UDP)), event_callback);
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_socket(%s, SOCK_DGRAM, %d) = ", domain == PF_INET ? "PF_INET" : "UNKNOWN", protocol));
-		break;
-	case SOCK_STREAM:
-		conn = netconn_new_with_callback(DOMAIN_TO_NETCONN_TYPE(domain, NETCONN_TCP), event_callback);
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_socket(%s, SOCK_STREAM, %d) = ", domain == PF_INET ? "PF_INET" : "UNKNOWN", protocol));
-		break;
-	default:
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_socket(%d, %d/UNKNOWN, %d) = -1\n", domain, type, protocol));
-		set_errno(EINVAL);
-		return -1;
+		case SOCK_RAW:
+			conn = netconn_new_with_proto_and_callback(
+			    DOMAIN_TO_NETCONN_TYPE(domain, NETCONN_RAW), (u8_t)protocol, event_callback);
+			LWIP_DEBUGF(
+			    SOCKETS_DEBUG,
+			    ("lwip_socket(%s, SOCK_RAW, %d) = ", domain == PF_INET ? "PF_INET" : "UNKNOWN", protocol));
+			break;
+		case SOCK_DGRAM:
+			conn = netconn_new_with_callback(
+			    DOMAIN_TO_NETCONN_TYPE(domain,
+			                           ((protocol == IPPROTO_UDPLITE) ? NETCONN_UDPLITE : NETCONN_UDP)),
+			    event_callback);
+			LWIP_DEBUGF(SOCKETS_DEBUG,
+			            ("lwip_socket(%s, SOCK_DGRAM, %d) = ",
+			             domain == PF_INET ? "PF_INET" : "UNKNOWN",
+			             protocol));
+			break;
+		case SOCK_STREAM:
+			conn = netconn_new_with_callback(DOMAIN_TO_NETCONN_TYPE(domain, NETCONN_TCP), event_callback);
+			LWIP_DEBUGF(SOCKETS_DEBUG,
+			            ("lwip_socket(%s, SOCK_STREAM, %d) = ",
+			             domain == PF_INET ? "PF_INET" : "UNKNOWN",
+			             protocol));
+			break;
+		default:
+			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_socket(%d, %d/UNKNOWN, %d) = -1\n", domain, type, protocol));
+			set_errno(EINVAL);
+			return -1;
 	}
 
 	if (!conn)
@@ -1423,7 +1483,13 @@ int lwip_writev(int s, const struct iovec *iov, int iovcnt)
  * @param exceptset_out set os sockets that had error events
  * @return number of sockets that had events (read/write/exception) (>= 0)
  */
-static int lwip_selscan(int maxfdp1, fd_set *readset_in, fd_set *writeset_in, fd_set *exceptset_in, fd_set *readset_out, fd_set *writeset_out, fd_set *exceptset_out)
+static int lwip_selscan(int maxfdp1,
+                        fd_set *readset_in,
+                        fd_set *writeset_in,
+                        fd_set *exceptset_in,
+                        fd_set *readset_out,
+                        fd_set *writeset_out,
+                        fd_set *exceptset_out)
 {
 	int i, nready = 0;
 	fd_set lreadset, lwriteset, lexceptset;
@@ -1439,7 +1505,8 @@ static int lwip_selscan(int maxfdp1, fd_set *readset_in, fd_set *writeset_in, fd
 	for (i = LWIP_SOCKET_OFFSET; i < maxfdp1; i++)
 	{
 		/* if this FD is not in the set, continue */
-		if (!(readset_in && FD_ISSET(i, readset_in)) && !(writeset_in && FD_ISSET(i, writeset_in)) && !(exceptset_in && FD_ISSET(i, exceptset_in)))
+		if (!(readset_in && FD_ISSET(i, readset_in)) && !(writeset_in && FD_ISSET(i, writeset_in)) &&
+		    !(exceptset_in && FD_ISSET(i, exceptset_in)))
 		{
 			continue;
 		}
@@ -1507,7 +1574,13 @@ int lwip_select(int maxfdp1, fd_set *readset, fd_set *writeset, fd_set *exceptse
 	SYS_ARCH_DECL_PROTECT(lev);
 
 	LWIP_DEBUGF(SOCKETS_DEBUG,
-	            ("lwip_select(%d, %p, %p, %p, tvsec=%" S32_F " tvusec=%" S32_F ")\n", maxfdp1, (void *)readset, (void *)writeset, (void *)exceptset, timeout ? (s32_t)timeout->tv_sec : (s32_t)-1, timeout ? (s32_t)timeout->tv_usec : (s32_t)-1));
+	            ("lwip_select(%d, %p, %p, %p, tvsec=%" S32_F " tvusec=%" S32_F ")\n",
+	             maxfdp1,
+	             (void *)readset,
+	             (void *)writeset,
+	             (void *)exceptset,
+	             timeout ? (s32_t)timeout->tv_sec : (s32_t)-1,
+	             timeout ? (s32_t)timeout->tv_usec : (s32_t)-1));
 
 	/* Go through each socket in each list to count number of sockets which
 	   currently match */
@@ -1566,7 +1639,8 @@ int lwip_select(int maxfdp1, fd_set *readset, fd_set *writeset, fd_set *exceptse
 		maxfdp2 = maxfdp1;
 		for (i = LWIP_SOCKET_OFFSET; i < maxfdp1; i++)
 		{
-			if ((readset && FD_ISSET(i, readset)) || (writeset && FD_ISSET(i, writeset)) || (exceptset && FD_ISSET(i, exceptset)))
+			if ((readset && FD_ISSET(i, readset)) || (writeset && FD_ISSET(i, writeset)) ||
+			    (exceptset && FD_ISSET(i, exceptset)))
 			{
 				struct lwip_sock *sock;
 				SYS_ARCH_PROTECT(lev);
@@ -1592,7 +1666,8 @@ int lwip_select(int maxfdp1, fd_set *readset, fd_set *writeset, fd_set *exceptse
 		{
 			/* Call lwip_selscan again: there could have been events between
 			   the last scan (without us on the list) and putting us on the list! */
-			nready = lwip_selscan(maxfdp1, readset, writeset, exceptset, &lreadset, &lwriteset, &lexceptset);
+			nready =
+			    lwip_selscan(maxfdp1, readset, writeset, exceptset, &lreadset, &lwriteset, &lexceptset);
 			if (!nready)
 			{
 				/* Still none ready, just wait to be woken */
@@ -1621,7 +1696,8 @@ int lwip_select(int maxfdp1, fd_set *readset, fd_set *writeset, fd_set *exceptse
 		/* Decrease select_waiting for each socket we are interested in */
 		for (i = LWIP_SOCKET_OFFSET; i < maxfdp2; i++)
 		{
-			if ((readset && FD_ISSET(i, readset)) || (writeset && FD_ISSET(i, writeset)) || (exceptset && FD_ISSET(i, exceptset)))
+			if ((readset && FD_ISSET(i, readset)) || (writeset && FD_ISSET(i, writeset)) ||
+			    (exceptset && FD_ISSET(i, exceptset)))
 			{
 				struct lwip_sock *sock;
 				SYS_ARCH_PROTECT(lev);
@@ -1765,24 +1841,24 @@ static void event_callback(struct netconn *conn, enum netconn_evt evt, u16_t len
 	/* Set event as required */
 	switch (evt)
 	{
-	case NETCONN_EVT_RCVPLUS:
-		sock->rcvevent++;
-		break;
-	case NETCONN_EVT_RCVMINUS:
-		sock->rcvevent--;
-		break;
-	case NETCONN_EVT_SENDPLUS:
-		sock->sendevent = 1;
-		break;
-	case NETCONN_EVT_SENDMINUS:
-		sock->sendevent = 0;
-		break;
-	case NETCONN_EVT_ERROR:
-		sock->errevent = 1;
-		break;
-	default:
-		LWIP_ASSERT("unknown event", 0);
-		break;
+		case NETCONN_EVT_RCVPLUS:
+			sock->rcvevent++;
+			break;
+		case NETCONN_EVT_RCVMINUS:
+			sock->rcvevent--;
+			break;
+		case NETCONN_EVT_SENDPLUS:
+			sock->sendevent = 1;
+			break;
+		case NETCONN_EVT_SENDMINUS:
+			sock->sendevent = 0;
+			break;
+		case NETCONN_EVT_ERROR:
+			sock->errevent = 1;
+			break;
+		default:
+			LWIP_ASSERT("unknown event", 0);
+			break;
 	}
 
 	if (sock->select_waiting == 0)
@@ -2046,7 +2122,9 @@ static void lwip_getsockopt_callback(void *arg)
 	LWIP_ASSERT("arg != NULL", arg != NULL);
 	data = (struct lwip_setgetsockopt_data *)arg;
 
-	data->err = lwip_getsockopt_impl(data->s, data->level, data->optname,
+	data->err = lwip_getsockopt_impl(data->s,
+	                                 data->level,
+	                                 data->optname,
 #if LWIP_MPU_COMPATIBLE
 	                                 data->optval,
 #else  /* LWIP_MPU_COMPATIBLE */
@@ -2073,298 +2151,371 @@ static u8_t lwip_getsockopt_impl(int s, int level, int optname, void *optval, so
 	switch (level)
 	{
 
-		/* Level: SOL_SOCKET */
-	case SOL_SOCKET:
-		switch (optname)
-		{
+			/* Level: SOL_SOCKET */
+		case SOL_SOCKET:
+			switch (optname)
+			{
 
 #if LWIP_TCP
-		case SO_ACCEPTCONN:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
-			if (NETCONNTYPE_GROUP(sock->conn->type) != NETCONN_TCP)
-			{
-				return ENOPROTOOPT;
-			}
-			if ((sock->conn->pcb.tcp != NULL) && (sock->conn->pcb.tcp->state == LISTEN))
-			{
-				*(int *)optval = 1;
-			}
-			else
-			{
-				*(int *)optval = 0;
-			}
-			break;
+				case SO_ACCEPTCONN:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
+					if (NETCONNTYPE_GROUP(sock->conn->type) != NETCONN_TCP)
+					{
+						return ENOPROTOOPT;
+					}
+					if ((sock->conn->pcb.tcp != NULL) && (sock->conn->pcb.tcp->state == LISTEN))
+					{
+						*(int *)optval = 1;
+					}
+					else
+					{
+						*(int *)optval = 0;
+					}
+					break;
 #endif /* LWIP_TCP */
 
-		/* The option flags */
-		case SO_BROADCAST:
-		case SO_KEEPALIVE:
+				/* The option flags */
+				case SO_BROADCAST:
+				case SO_KEEPALIVE:
 #if SO_REUSE
-		case SO_REUSEADDR:
+				case SO_REUSEADDR:
 #endif /* SO_REUSE */
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
-			*(int *)optval = ip_get_option(sock->conn->pcb.ip, optname);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, SOL_SOCKET, optname=0x%x, ..) = %s\n", s, optname, (*(int *)optval ? "on" : "off")));
-			break;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
+					*(int *)optval = ip_get_option(sock->conn->pcb.ip, optname);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, SOL_SOCKET, optname=0x%x, ..) = %s\n",
+					             s,
+					             optname,
+					             (*(int *)optval ? "on" : "off")));
+					break;
 
-		case SO_TYPE:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, int);
-			switch (NETCONNTYPE_GROUP(netconn_type(sock->conn)))
-			{
-			case NETCONN_RAW:
-				*(int *)optval = SOCK_RAW;
-				break;
-			case NETCONN_TCP:
-				*(int *)optval = SOCK_STREAM;
-				break;
-			case NETCONN_UDP:
-				*(int *)optval = SOCK_DGRAM;
-				break;
-			default: /* unrecognized socket type */
-				*(int *)optval = netconn_type(sock->conn);
-				LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, SOL_SOCKET, SO_TYPE): unrecognized socket type %d\n", s, *(int *)optval));
-			} /* switch (netconn_type(sock->conn)) */
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, SOL_SOCKET, SO_TYPE) = %d\n", s, *(int *)optval));
-			break;
+				case SO_TYPE:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, int);
+					switch (NETCONNTYPE_GROUP(netconn_type(sock->conn)))
+					{
+						case NETCONN_RAW:
+							*(int *)optval = SOCK_RAW;
+							break;
+						case NETCONN_TCP:
+							*(int *)optval = SOCK_STREAM;
+							break;
+						case NETCONN_UDP:
+							*(int *)optval = SOCK_DGRAM;
+							break;
+						default: /* unrecognized socket type */
+							*(int *)optval = netconn_type(sock->conn);
+							LWIP_DEBUGF(SOCKETS_DEBUG,
+							            ("lwip_getsockopt(%d, SOL_SOCKET, SO_TYPE): "
+							             "unrecognized socket type %d\n",
+							             s,
+							             *(int *)optval));
+					} /* switch (netconn_type(sock->conn)) */
+					LWIP_DEBUGF(
+					    SOCKETS_DEBUG,
+					    ("lwip_getsockopt(%d, SOL_SOCKET, SO_TYPE) = %d\n", s, *(int *)optval));
+					break;
 
-		case SO_ERROR:
-			LWIP_SOCKOPT_CHECK_OPTLEN(*optlen, int);
-			/* only overwrite ERR_OK or temporary errors */
-			if (((sock->err == 0) || (sock->err == EINPROGRESS)) && (sock->conn != NULL))
-			{
-				sock_set_errno(sock, err_to_errno(sock->conn->last_err));
-			}
-			*(int *)optval = (sock->err == 0xFF ? (int)-1 : (int)sock->err);
-			sock->err = 0;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, SOL_SOCKET, SO_ERROR) = %d\n", s, *(int *)optval));
-			break;
+				case SO_ERROR:
+					LWIP_SOCKOPT_CHECK_OPTLEN(*optlen, int);
+					/* only overwrite ERR_OK or temporary errors */
+					if (((sock->err == 0) || (sock->err == EINPROGRESS)) && (sock->conn != NULL))
+					{
+						sock_set_errno(sock, err_to_errno(sock->conn->last_err));
+					}
+					*(int *)optval = (sock->err == 0xFF ? (int)-1 : (int)sock->err);
+					sock->err = 0;
+					LWIP_DEBUGF(
+					    SOCKETS_DEBUG,
+					    ("lwip_getsockopt(%d, SOL_SOCKET, SO_ERROR) = %d\n", s, *(int *)optval));
+					break;
 
 #if LWIP_SO_SNDTIMEO
-		case SO_SNDTIMEO:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
-			LWIP_SO_SNDRCVTIMEO_SET(optval, netconn_get_sendtimeout(sock->conn));
-			break;
+				case SO_SNDTIMEO:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
+					LWIP_SO_SNDRCVTIMEO_SET(optval, netconn_get_sendtimeout(sock->conn));
+					break;
 #endif /* LWIP_SO_SNDTIMEO */
 #if LWIP_SO_RCVTIMEO
-		case SO_RCVTIMEO:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
-			LWIP_SO_SNDRCVTIMEO_SET(optval, netconn_get_recvtimeout(sock->conn));
-			break;
+				case SO_RCVTIMEO:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
+					LWIP_SO_SNDRCVTIMEO_SET(optval, netconn_get_recvtimeout(sock->conn));
+					break;
 #endif /* LWIP_SO_RCVTIMEO */
 #if LWIP_SO_RCVBUF
-		case SO_RCVBUF:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, int);
-			*(int *)optval = netconn_get_recvbufsize(sock->conn);
-			break;
+				case SO_RCVBUF:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, int);
+					*(int *)optval = netconn_get_recvbufsize(sock->conn);
+					break;
 #endif /* LWIP_SO_RCVBUF */
 #if LWIP_SO_LINGER
-		case SO_LINGER:
-		{
-			s16_t conn_linger;
-			struct linger *linger = (struct linger *)optval;
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, struct linger);
-			conn_linger = sock->conn->linger;
-			if (conn_linger >= 0)
-			{
-				linger->l_onoff = 1;
-				linger->l_linger = (int)conn_linger;
-			}
-			else
-			{
-				linger->l_onoff = 0;
-				linger->l_linger = 0;
-			}
-		}
-		break;
+				case SO_LINGER:
+				{
+					s16_t conn_linger;
+					struct linger *linger = (struct linger *)optval;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, struct linger);
+					conn_linger = sock->conn->linger;
+					if (conn_linger >= 0)
+					{
+						linger->l_onoff = 1;
+						linger->l_linger = (int)conn_linger;
+					}
+					else
+					{
+						linger->l_onoff = 0;
+						linger->l_linger = 0;
+					}
+				}
+				break;
 #endif /* LWIP_SO_LINGER */
 #if LWIP_UDP
-		case SO_NO_CHECK:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, *optlen, int, NETCONN_UDP);
+				case SO_NO_CHECK:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, *optlen, int, NETCONN_UDP);
 #if LWIP_UDPLITE
-			if ((udp_flags(sock->conn->pcb.udp) & UDP_FLAGS_UDPLITE) != 0)
-			{
-				/* this flag is only available for UDP, not for UDP lite */
-				return EAFNOSUPPORT;
-			}
+					if ((udp_flags(sock->conn->pcb.udp) & UDP_FLAGS_UDPLITE) != 0)
+					{
+						/* this flag is only available for UDP, not for UDP lite */
+						return EAFNOSUPPORT;
+					}
 #endif /* LWIP_UDPLITE */
-			*(int *)optval = (udp_flags(sock->conn->pcb.udp) & UDP_FLAGS_NOCHKSUM) ? 1 : 0;
-			break;
+					*(int *)optval = (udp_flags(sock->conn->pcb.udp) & UDP_FLAGS_NOCHKSUM) ? 1 : 0;
+					break;
 #endif /* LWIP_UDP*/
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, SOL_SOCKET, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, SOL_SOCKET, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		} /* switch (optname) */
-		break;
 
-		/* Level: IPPROTO_IP */
-	case IPPROTO_IP:
-		switch (optname)
-		{
-		case IP_TTL:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
-			*(int *)optval = sock->conn->pcb.ip->ttl;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IP, IP_TTL) = %d\n", s, *(int *)optval));
-			break;
-		case IP_TOS:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
-			*(int *)optval = sock->conn->pcb.ip->tos;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IP, IP_TOS) = %d\n", s, *(int *)optval));
-			break;
+			/* Level: IPPROTO_IP */
+		case IPPROTO_IP:
+			switch (optname)
+			{
+				case IP_TTL:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
+					*(int *)optval = sock->conn->pcb.ip->ttl;
+					LWIP_DEBUGF(
+					    SOCKETS_DEBUG,
+					    ("lwip_getsockopt(%d, IPPROTO_IP, IP_TTL) = %d\n", s, *(int *)optval));
+					break;
+				case IP_TOS:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
+					*(int *)optval = sock->conn->pcb.ip->tos;
+					LWIP_DEBUGF(
+					    SOCKETS_DEBUG,
+					    ("lwip_getsockopt(%d, IPPROTO_IP, IP_TOS) = %d\n", s, *(int *)optval));
+					break;
 #if LWIP_MULTICAST_TX_OPTIONS
-		case IP_MULTICAST_TTL:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, u8_t);
-			if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_UDP)
-			{
-				return ENOPROTOOPT;
-			}
-			*(u8_t *)optval = udp_get_multicast_ttl(sock->conn->pcb.udp);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IP, IP_MULTICAST_TTL) = %d\n", s, *(int *)optval));
-			break;
-		case IP_MULTICAST_IF:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, struct in_addr);
-			if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_UDP)
-			{
-				return ENOPROTOOPT;
-			}
-			inet_addr_from_ip4addr((struct in_addr *)optval, udp_get_multicast_netif_addr(sock->conn->pcb.udp));
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IP, IP_MULTICAST_IF) = 0x%" X32_F "\n", s, *(u32_t *)optval));
-			break;
-		case IP_MULTICAST_LOOP:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, u8_t);
-			if ((sock->conn->pcb.udp->flags & UDP_FLAGS_MULTICAST_LOOP) != 0)
-			{
-				*(u8_t *)optval = 1;
-			}
-			else
-			{
-				*(u8_t *)optval = 0;
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IP, IP_MULTICAST_LOOP) = %d\n", s, *(int *)optval));
-			break;
+				case IP_MULTICAST_TTL:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, u8_t);
+					if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_UDP)
+					{
+						return ENOPROTOOPT;
+					}
+					*(u8_t *)optval = udp_get_multicast_ttl(sock->conn->pcb.udp);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_IP, IP_MULTICAST_TTL) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
+				case IP_MULTICAST_IF:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, struct in_addr);
+					if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_UDP)
+					{
+						return ENOPROTOOPT;
+					}
+					inet_addr_from_ip4addr((struct in_addr *)optval,
+					                       udp_get_multicast_netif_addr(sock->conn->pcb.udp));
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_IP, IP_MULTICAST_IF) = 0x%" X32_F
+					             "\n",
+					             s,
+					             *(u32_t *)optval));
+					break;
+				case IP_MULTICAST_LOOP:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, u8_t);
+					if ((sock->conn->pcb.udp->flags & UDP_FLAGS_MULTICAST_LOOP) != 0)
+					{
+						*(u8_t *)optval = 1;
+					}
+					else
+					{
+						*(u8_t *)optval = 0;
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_IP, IP_MULTICAST_LOOP) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
 #endif /* LWIP_MULTICAST_TX_OPTIONS */
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IP, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_IP, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		} /* switch (optname) */
-		break;
 
 #if LWIP_TCP
-		/* Level: IPPROTO_TCP */
-	case IPPROTO_TCP:
-		/* Special case: all IPPROTO_TCP option take an int */
-		LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, *optlen, int, NETCONN_TCP);
-		if (sock->conn->pcb.tcp->state == LISTEN)
-		{
-			return EINVAL;
-		}
-		switch (optname)
-		{
-		case TCP_NODELAY:
-			*(int *)optval = tcp_nagle_disabled(sock->conn->pcb.tcp);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_NODELAY) = %s\n", s, (*(int *)optval) ? "on" : "off"));
-			break;
-		case TCP_KEEPALIVE:
-			*(int *)optval = (int)sock->conn->pcb.tcp->keep_idle;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPALIVE) = %d\n", s, *(int *)optval));
-			break;
+			/* Level: IPPROTO_TCP */
+		case IPPROTO_TCP:
+			/* Special case: all IPPROTO_TCP option take an int */
+			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, *optlen, int, NETCONN_TCP);
+			if (sock->conn->pcb.tcp->state == LISTEN)
+			{
+				return EINVAL;
+			}
+			switch (optname)
+			{
+				case TCP_NODELAY:
+					*(int *)optval = tcp_nagle_disabled(sock->conn->pcb.tcp);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_NODELAY) = %s\n",
+					             s,
+					             (*(int *)optval) ? "on" : "off"));
+					break;
+				case TCP_KEEPALIVE:
+					*(int *)optval = (int)sock->conn->pcb.tcp->keep_idle;
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPALIVE) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
 
 #if LWIP_TCP_KEEPALIVE
-		case TCP_KEEPIDLE:
-			*(int *)optval = (int)(sock->conn->pcb.tcp->keep_idle / 1000);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPIDLE) = %d\n", s, *(int *)optval));
-			break;
-		case TCP_KEEPINTVL:
-			*(int *)optval = (int)(sock->conn->pcb.tcp->keep_intvl / 1000);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPINTVL) = %d\n", s, *(int *)optval));
-			break;
-		case TCP_KEEPCNT:
-			*(int *)optval = (int)sock->conn->pcb.tcp->keep_cnt;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPCNT) = %d\n", s, *(int *)optval));
-			break;
+				case TCP_KEEPIDLE:
+					*(int *)optval = (int)(sock->conn->pcb.tcp->keep_idle / 1000);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPIDLE) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
+				case TCP_KEEPINTVL:
+					*(int *)optval = (int)(sock->conn->pcb.tcp->keep_intvl / 1000);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPINTVL) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
+				case TCP_KEEPCNT:
+					*(int *)optval = (int)sock->conn->pcb.tcp->keep_cnt;
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_TCP, TCP_KEEPCNT) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
 #endif /* LWIP_TCP_KEEPALIVE */
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_TCP, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_TCP, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		} /* switch (optname) */
-		break;
 #endif /* LWIP_TCP */
 
 #if LWIP_IPV6
-		/* Level: IPPROTO_IPV6 */
-	case IPPROTO_IPV6:
-		switch (optname)
-		{
-		case IPV6_V6ONLY:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, int);
-			*(int *)optval = (netconn_get_ipv6only(sock->conn) ? 1 : 0);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IPV6, IPV6_V6ONLY) = %d\n", s, *(int *)optval));
+			/* Level: IPPROTO_IPV6 */
+		case IPPROTO_IPV6:
+			switch (optname)
+			{
+				case IPV6_V6ONLY:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, *optlen, int);
+					*(int *)optval = (netconn_get_ipv6only(sock->conn) ? 1 : 0);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_IPV6, IPV6_V6ONLY) = %d\n",
+					             s,
+					             *(int *)optval));
+					break;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_IPV6, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_IPV6, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
-			break;
-		} /* switch (optname) */
-		break;
 #endif /* LWIP_IPV6 */
 
 #if LWIP_UDP && LWIP_UDPLITE
-	/* Level: IPPROTO_UDPLITE */
-	case IPPROTO_UDPLITE:
-		/* Special case: all IPPROTO_UDPLITE option take an int */
-		LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
-		/* If this is no UDP lite socket, ignore any options. */
-		if (!NETCONNTYPE_ISUDPLITE(netconn_type(sock->conn)))
-		{
-			return ENOPROTOOPT;
-		}
-		switch (optname)
-		{
-		case UDPLITE_SEND_CSCOV:
-			*(int *)optval = sock->conn->pcb.udp->chksum_len_tx;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_UDPLITE, UDPLITE_SEND_CSCOV) = %d\n", s, (*(int *)optval)));
+		/* Level: IPPROTO_UDPLITE */
+		case IPPROTO_UDPLITE:
+			/* Special case: all IPPROTO_UDPLITE option take an int */
+			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, *optlen, int);
+			/* If this is no UDP lite socket, ignore any options. */
+			if (!NETCONNTYPE_ISUDPLITE(netconn_type(sock->conn)))
+			{
+				return ENOPROTOOPT;
+			}
+			switch (optname)
+			{
+				case UDPLITE_SEND_CSCOV:
+					*(int *)optval = sock->conn->pcb.udp->chksum_len_tx;
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_UDPLITE, UDPLITE_SEND_CSCOV) = %d\n",
+					             s,
+					             (*(int *)optval)));
+					break;
+				case UDPLITE_RECV_CSCOV:
+					*(int *)optval = sock->conn->pcb.udp->chksum_len_rx;
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_UDPLITE, UDPLITE_RECV_CSCOV) = %d\n",
+					             s,
+					             (*(int *)optval)));
+					break;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_UDPLITE, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		case UDPLITE_RECV_CSCOV:
-			*(int *)optval = sock->conn->pcb.udp->chksum_len_rx;
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_UDPLITE, UDPLITE_RECV_CSCOV) = %d\n", s, (*(int *)optval)));
-			break;
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_UDPLITE, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
-			break;
-		} /* switch (optname) */
-		break;
 #endif /* LWIP_UDP */
-	/* Level: IPPROTO_RAW */
-	case IPPROTO_RAW:
-		switch (optname)
-		{
+		/* Level: IPPROTO_RAW */
+		case IPPROTO_RAW:
+			switch (optname)
+			{
 #if LWIP_IPV6 && LWIP_RAW
-		case IPV6_CHECKSUM:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, *optlen, int, NETCONN_RAW);
-			if (sock->conn->pcb.raw->chksum_reqd == 0)
-			{
-				*(int *)optval = -1;
-			}
-			else
-			{
-				*(int *)optval = sock->conn->pcb.raw->chksum_offset;
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_RAW, IPV6_CHECKSUM) = %d\n", s, (*(int *)optval)));
-			break;
+				case IPV6_CHECKSUM:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, *optlen, int, NETCONN_RAW);
+					if (sock->conn->pcb.raw->chksum_reqd == 0)
+					{
+						*(int *)optval = -1;
+					}
+					else
+					{
+						*(int *)optval = sock->conn->pcb.raw->chksum_offset;
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_RAW, IPV6_CHECKSUM) = %d\n",
+					             s,
+					             (*(int *)optval)));
+					break;
 #endif /* LWIP_IPV6 && LWIP_RAW */
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_getsockopt(%d, IPPROTO_RAW, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
+			break;
 		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, IPPROTO_RAW, UNIMPL: optname=0x%x, ..)\n", s, optname));
+			LWIP_DEBUGF(SOCKETS_DEBUG,
+			            ("lwip_getsockopt(%d, level=0x%x, UNIMPL: optname=0x%x, ..)\n", s, level, optname));
 			err = ENOPROTOOPT;
 			break;
-		} /* switch (optname) */
-		break;
-	default:
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_getsockopt(%d, level=0x%x, UNIMPL: optname=0x%x, ..)\n", s, level, optname));
-		err = ENOPROTOOPT;
-		break;
 	} /* switch (level) */
 
 	return err;
@@ -2436,7 +2587,6 @@ int lwip_setsockopt(int s, int level, int optname, const void *optval, socklen_t
 	LWIP_SETGETSOCKOPT_DATA_VAR_FREE(data);
 #endif /* LWIP_TCPIP_CORE_LOCKING */
 
-
 	sock_set_errno(sock, err);
 	return err ? -1 : 0;
 }
@@ -2451,7 +2601,9 @@ static void lwip_setsockopt_callback(void *arg)
 	LWIP_ASSERT("arg != NULL", arg != NULL);
 	data = (struct lwip_setgetsockopt_data *)arg;
 
-	data->err = lwip_setsockopt_impl(data->s, data->level, data->optname,
+	data->err = lwip_setsockopt_impl(data->s,
+	                                 data->level,
+	                                 data->optname,
 #if LWIP_MPU_COMPATIBLE
 	                                 data->optval,
 #else  /* LWIP_MPU_COMPATIBLE */
@@ -2478,346 +2630,412 @@ static u8_t lwip_setsockopt_impl(int s, int level, int optname, const void *optv
 	switch (level)
 	{
 
-		/* Level: SOL_SOCKET */
-	case SOL_SOCKET:
-		switch (optname)
-		{
+			/* Level: SOL_SOCKET */
+		case SOL_SOCKET:
+			switch (optname)
+			{
 
-		/* SO_ACCEPTCONN is get-only */
+				/* SO_ACCEPTCONN is get-only */
 
-		/* The option flags */
-		case SO_BROADCAST:
-		case SO_KEEPALIVE:
+				/* The option flags */
+				case SO_BROADCAST:
+				case SO_KEEPALIVE:
 #if SO_REUSE
-		case SO_REUSEADDR:
+				case SO_REUSEADDR:
 #endif /* SO_REUSE */
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
-			if (*(const int *)optval)
-			{
-				ip_set_option(sock->conn->pcb.ip, optname);
-			}
-			else
-			{
-				ip_reset_option(sock->conn->pcb.ip, optname);
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, SOL_SOCKET, optname=0x%x, ..) -> %s\n", s, optname, (*(const int *)optval ? "on" : "off")));
-			break;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
+					if (*(const int *)optval)
+					{
+						ip_set_option(sock->conn->pcb.ip, optname);
+					}
+					else
+					{
+						ip_reset_option(sock->conn->pcb.ip, optname);
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, SOL_SOCKET, optname=0x%x, ..) -> %s\n",
+					             s,
+					             optname,
+					             (*(const int *)optval ? "on" : "off")));
+					break;
 
-			/* SO_TYPE is get-only */
-			/* SO_ERROR is get-only */
+					/* SO_TYPE is get-only */
+					/* SO_ERROR is get-only */
 
 #if LWIP_SO_SNDTIMEO
-		case SO_SNDTIMEO:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
-			netconn_set_sendtimeout(sock->conn, LWIP_SO_SNDRCVTIMEO_GET_MS(optval));
-			break;
+				case SO_SNDTIMEO:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
+					netconn_set_sendtimeout(sock->conn, LWIP_SO_SNDRCVTIMEO_GET_MS(optval));
+					break;
 #endif /* LWIP_SO_SNDTIMEO */
 #if LWIP_SO_RCVTIMEO
-		case SO_RCVTIMEO:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
-			netconn_set_recvtimeout(sock->conn, (int)LWIP_SO_SNDRCVTIMEO_GET_MS(optval));
-			break;
+				case SO_RCVTIMEO:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, LWIP_SO_SNDRCVTIMEO_OPTTYPE);
+					netconn_set_recvtimeout(sock->conn, (int)LWIP_SO_SNDRCVTIMEO_GET_MS(optval));
+					break;
 #endif /* LWIP_SO_RCVTIMEO */
 #if LWIP_SO_RCVBUF
-		case SO_RCVBUF:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, int);
-			netconn_set_recvbufsize(sock->conn, *(const int *)optval);
-			break;
+				case SO_RCVBUF:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, int);
+					netconn_set_recvbufsize(sock->conn, *(const int *)optval);
+					break;
 #endif /* LWIP_SO_RCVBUF */
 #if LWIP_SO_LINGER
-		case SO_LINGER:
-		{
-			const struct linger *linger = (const struct linger *)optval;
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, struct linger);
-			if (linger->l_onoff)
-			{
-				int lingersec = linger->l_linger;
-				if (lingersec < 0)
+				case SO_LINGER:
 				{
-					return EINVAL;
+					const struct linger *linger = (const struct linger *)optval;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN(sock, optlen, struct linger);
+					if (linger->l_onoff)
+					{
+						int lingersec = linger->l_linger;
+						if (lingersec < 0)
+						{
+							return EINVAL;
+						}
+						if (lingersec > 0xFFFF)
+						{
+							lingersec = 0xFFFF;
+						}
+						sock->conn->linger = (s16_t)lingersec;
+					}
+					else
+					{
+						sock->conn->linger = -1;
+					}
 				}
-				if (lingersec > 0xFFFF)
-				{
-					lingersec = 0xFFFF;
-				}
-				sock->conn->linger = (s16_t)lingersec;
-			}
-			else
-			{
-				sock->conn->linger = -1;
-			}
-		}
-		break;
+				break;
 #endif /* LWIP_SO_LINGER */
 #if LWIP_UDP
-		case SO_NO_CHECK:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_UDP);
+				case SO_NO_CHECK:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_UDP);
 #if LWIP_UDPLITE
-			if ((udp_flags(sock->conn->pcb.udp) & UDP_FLAGS_UDPLITE) != 0)
-			{
-				/* this flag is only available for UDP, not for UDP lite */
-				return EAFNOSUPPORT;
-			}
+					if ((udp_flags(sock->conn->pcb.udp) & UDP_FLAGS_UDPLITE) != 0)
+					{
+						/* this flag is only available for UDP, not for UDP lite */
+						return EAFNOSUPPORT;
+					}
 #endif /* LWIP_UDPLITE */
-			if (*(const int *)optval)
-			{
-				udp_setflags(sock->conn->pcb.udp, udp_flags(sock->conn->pcb.udp) | UDP_FLAGS_NOCHKSUM);
-			}
-			else
-			{
-				udp_setflags(sock->conn->pcb.udp, udp_flags(sock->conn->pcb.udp) & ~UDP_FLAGS_NOCHKSUM);
-			}
-			break;
+					if (*(const int *)optval)
+					{
+						udp_setflags(sock->conn->pcb.udp,
+						             udp_flags(sock->conn->pcb.udp) | UDP_FLAGS_NOCHKSUM);
+					}
+					else
+					{
+						udp_setflags(sock->conn->pcb.udp,
+						             udp_flags(sock->conn->pcb.udp) & ~UDP_FLAGS_NOCHKSUM);
+					}
+					break;
 #endif /* LWIP_UDP */
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, SOL_SOCKET, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, SOL_SOCKET, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		} /* switch (optname) */
-		break;
 
-		/* Level: IPPROTO_IP */
-	case IPPROTO_IP:
-		switch (optname)
-		{
-		case IP_TTL:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
-			sock->conn->pcb.ip->ttl = (u8_t)(*(const int *)optval);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_IP, IP_TTL, ..) -> %d\n", s, sock->conn->pcb.ip->ttl));
-			break;
-		case IP_TOS:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
-			sock->conn->pcb.ip->tos = (u8_t)(*(const int *)optval);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_IP, IP_TOS, ..)-> %d\n", s, sock->conn->pcb.ip->tos));
-			break;
+			/* Level: IPPROTO_IP */
+		case IPPROTO_IP:
+			switch (optname)
+			{
+				case IP_TTL:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
+					sock->conn->pcb.ip->ttl = (u8_t)(*(const int *)optval);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_IP, IP_TTL, ..) -> %d\n",
+					             s,
+					             sock->conn->pcb.ip->ttl));
+					break;
+				case IP_TOS:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
+					sock->conn->pcb.ip->tos = (u8_t)(*(const int *)optval);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_IP, IP_TOS, ..)-> %d\n",
+					             s,
+					             sock->conn->pcb.ip->tos));
+					break;
 #if LWIP_MULTICAST_TX_OPTIONS
-		case IP_MULTICAST_TTL:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, u8_t, NETCONN_UDP);
-			udp_set_multicast_ttl(sock->conn->pcb.udp, (u8_t)(*(const u8_t *)optval));
-			break;
-		case IP_MULTICAST_IF:
-		{
-			ip4_addr_t if_addr;
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, struct in_addr, NETCONN_UDP);
-			inet_addr_to_ip4addr(&if_addr, (const struct in_addr *)optval);
-			udp_set_multicast_netif_addr(sock->conn->pcb.udp, &if_addr);
-		}
-		break;
-		case IP_MULTICAST_LOOP:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, u8_t, NETCONN_UDP);
-			if (*(const u8_t *)optval)
-			{
-				udp_setflags(sock->conn->pcb.udp, udp_flags(sock->conn->pcb.udp) | UDP_FLAGS_MULTICAST_LOOP);
-			}
-			else
-			{
-				udp_setflags(sock->conn->pcb.udp, udp_flags(sock->conn->pcb.udp) & ~UDP_FLAGS_MULTICAST_LOOP);
-			}
-			break;
+				case IP_MULTICAST_TTL:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, u8_t, NETCONN_UDP);
+					udp_set_multicast_ttl(sock->conn->pcb.udp, (u8_t)(*(const u8_t *)optval));
+					break;
+				case IP_MULTICAST_IF:
+				{
+					ip4_addr_t if_addr;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(
+					    sock, optlen, struct in_addr, NETCONN_UDP);
+					inet_addr_to_ip4addr(&if_addr, (const struct in_addr *)optval);
+					udp_set_multicast_netif_addr(sock->conn->pcb.udp, &if_addr);
+				}
+				break;
+				case IP_MULTICAST_LOOP:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, u8_t, NETCONN_UDP);
+					if (*(const u8_t *)optval)
+					{
+						udp_setflags(sock->conn->pcb.udp,
+						             udp_flags(sock->conn->pcb.udp) | UDP_FLAGS_MULTICAST_LOOP);
+					}
+					else
+					{
+						udp_setflags(sock->conn->pcb.udp,
+						             udp_flags(sock->conn->pcb.udp) &
+						                 ~UDP_FLAGS_MULTICAST_LOOP);
+					}
+					break;
 #endif /* LWIP_MULTICAST_TX_OPTIONS */
 #if LWIP_IGMP
-		case IP_ADD_MEMBERSHIP:
-		case IP_DROP_MEMBERSHIP:
-		{
-			/* If this is a TCP or a RAW socket, ignore these options. */
-			/* @todo: assign membership to this socket so that it is dropped when closing the socket */
-			err_t igmp_err;
-			const struct ip_mreq *imr = (const struct ip_mreq *)optval;
-			ip4_addr_t if_addr;
-			ip4_addr_t multi_addr;
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, struct ip_mreq, NETCONN_UDP);
-			inet_addr_to_ip4addr(&if_addr, &imr->imr_interface);
-			inet_addr_to_ip4addr(&multi_addr, &imr->imr_multiaddr);
-			if (optname == IP_ADD_MEMBERSHIP)
-			{
-				if (!lwip_socket_register_membership(s, &if_addr, &multi_addr))
+				case IP_ADD_MEMBERSHIP:
+				case IP_DROP_MEMBERSHIP:
 				{
-					/* cannot track membership (out of memory) */
-					err = ENOMEM;
-					igmp_err = ERR_OK;
+					/* If this is a TCP or a RAW socket, ignore these options. */
+					/* @todo: assign membership to this socket so that it is dropped when closing
+					 * the socket */
+					err_t igmp_err;
+					const struct ip_mreq *imr = (const struct ip_mreq *)optval;
+					ip4_addr_t if_addr;
+					ip4_addr_t multi_addr;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(
+					    sock, optlen, struct ip_mreq, NETCONN_UDP);
+					inet_addr_to_ip4addr(&if_addr, &imr->imr_interface);
+					inet_addr_to_ip4addr(&multi_addr, &imr->imr_multiaddr);
+					if (optname == IP_ADD_MEMBERSHIP)
+					{
+						if (!lwip_socket_register_membership(s, &if_addr, &multi_addr))
+						{
+							/* cannot track membership (out of memory) */
+							err = ENOMEM;
+							igmp_err = ERR_OK;
+						}
+						else
+						{
+							igmp_err = igmp_joingroup(&if_addr, &multi_addr);
+						}
+					}
+					else
+					{
+						igmp_err = igmp_leavegroup(&if_addr, &multi_addr);
+						lwip_socket_unregister_membership(s, &if_addr, &multi_addr);
+					}
+					if (igmp_err != ERR_OK)
+					{
+						err = EADDRNOTAVAIL;
+					}
 				}
-				else
-				{
-					igmp_err = igmp_joingroup(&if_addr, &multi_addr);
-				}
-			}
-			else
-			{
-				igmp_err = igmp_leavegroup(&if_addr, &multi_addr);
-				lwip_socket_unregister_membership(s, &if_addr, &multi_addr);
-			}
-			if (igmp_err != ERR_OK)
-			{
-				err = EADDRNOTAVAIL;
-			}
-		}
-		break;
+				break;
 #endif /* LWIP_IGMP */
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_IP, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_IP, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		} /* switch (optname) */
-		break;
 
 #if LWIP_TCP
-		/* Level: IPPROTO_TCP */
-	case IPPROTO_TCP:
-		/* Special case: all IPPROTO_TCP option take an int */
-		LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_TCP);
-		if (sock->conn->pcb.tcp->state == LISTEN)
-		{
-			return EINVAL;
-		}
-		switch (optname)
-		{
-		case TCP_NODELAY:
-			if (*(const int *)optval)
+			/* Level: IPPROTO_TCP */
+		case IPPROTO_TCP:
+			/* Special case: all IPPROTO_TCP option take an int */
+			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_TCP);
+			if (sock->conn->pcb.tcp->state == LISTEN)
 			{
-				tcp_nagle_disable(sock->conn->pcb.tcp);
+				return EINVAL;
 			}
-			else
+			switch (optname)
 			{
-				tcp_nagle_enable(sock->conn->pcb.tcp);
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_NODELAY) -> %s\n", s, (*(const int *)optval) ? "on" : "off"));
-			break;
-		case TCP_KEEPALIVE:
-			sock->conn->pcb.tcp->keep_idle = (u32_t)(*(const int *)optval);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPALIVE) -> %" U32_F "\n", s, sock->conn->pcb.tcp->keep_idle));
-			break;
+				case TCP_NODELAY:
+					if (*(const int *)optval)
+					{
+						tcp_nagle_disable(sock->conn->pcb.tcp);
+					}
+					else
+					{
+						tcp_nagle_enable(sock->conn->pcb.tcp);
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_NODELAY) -> %s\n",
+					             s,
+					             (*(const int *)optval) ? "on" : "off"));
+					break;
+				case TCP_KEEPALIVE:
+					sock->conn->pcb.tcp->keep_idle = (u32_t)(*(const int *)optval);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPALIVE) -> %" U32_F "\n",
+					             s,
+					             sock->conn->pcb.tcp->keep_idle));
+					break;
 
 #if LWIP_TCP_KEEPALIVE
-		case TCP_KEEPIDLE:
-			sock->conn->pcb.tcp->keep_idle = 1000 * (u32_t)(*(const int *)optval);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPIDLE) -> %" U32_F "\n", s, sock->conn->pcb.tcp->keep_idle));
-			break;
-		case TCP_KEEPINTVL:
-			sock->conn->pcb.tcp->keep_intvl = 1000 * (u32_t)(*(const int *)optval);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPINTVL) -> %" U32_F "\n", s, sock->conn->pcb.tcp->keep_intvl));
-			break;
-		case TCP_KEEPCNT:
-			sock->conn->pcb.tcp->keep_cnt = (u32_t)(*(const int *)optval);
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPCNT) -> %" U32_F "\n", s, sock->conn->pcb.tcp->keep_cnt));
-			break;
+				case TCP_KEEPIDLE:
+					sock->conn->pcb.tcp->keep_idle = 1000 * (u32_t)(*(const int *)optval);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPIDLE) -> %" U32_F "\n",
+					             s,
+					             sock->conn->pcb.tcp->keep_idle));
+					break;
+				case TCP_KEEPINTVL:
+					sock->conn->pcb.tcp->keep_intvl = 1000 * (u32_t)(*(const int *)optval);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPINTVL) -> %" U32_F "\n",
+					             s,
+					             sock->conn->pcb.tcp->keep_intvl));
+					break;
+				case TCP_KEEPCNT:
+					sock->conn->pcb.tcp->keep_cnt = (u32_t)(*(const int *)optval);
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_TCP, TCP_KEEPCNT) -> %" U32_F "\n",
+					             s,
+					             sock->conn->pcb.tcp->keep_cnt));
+					break;
 #endif /* LWIP_TCP_KEEPALIVE */
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_TCP, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_TCP, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		} /* switch (optname) */
-		break;
 #endif /* LWIP_TCP*/
 
 #if LWIP_IPV6
-		/* Level: IPPROTO_IPV6 */
-	case IPPROTO_IPV6:
-		switch (optname)
-		{
-		case IPV6_V6ONLY:
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_TCP);
-			if (*(const int *)optval)
+			/* Level: IPPROTO_IPV6 */
+		case IPPROTO_IPV6:
+			switch (optname)
 			{
-				netconn_set_ipv6only(sock->conn, 1);
-			}
-			else
-			{
-				netconn_set_ipv6only(sock->conn, 0);
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_IPV6, IPV6_V6ONLY, ..) -> %d\n", s, (netconn_get_ipv6only(sock->conn) ? 1 : 0)));
+				case IPV6_V6ONLY:
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_TCP);
+					if (*(const int *)optval)
+					{
+						netconn_set_ipv6only(sock->conn, 1);
+					}
+					else
+					{
+						netconn_set_ipv6only(sock->conn, 0);
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_IPV6, IPV6_V6ONLY, ..) -> %d\n",
+					             s,
+					             (netconn_get_ipv6only(sock->conn) ? 1 : 0)));
+					break;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_IPV6, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_IPV6, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
-			break;
-		} /* switch (optname) */
-		break;
 #endif /* LWIP_IPV6 */
 
 #if LWIP_UDP && LWIP_UDPLITE
-	/* Level: IPPROTO_UDPLITE */
-	case IPPROTO_UDPLITE:
-		/* Special case: all IPPROTO_UDPLITE option take an int */
-		LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
-		/* If this is no UDP lite socket, ignore any options. */
-		if (!NETCONNTYPE_ISUDPLITE(netconn_type(sock->conn)))
-		{
-			return ENOPROTOOPT;
-		}
-		switch (optname)
-		{
-		case UDPLITE_SEND_CSCOV:
-			if ((*(const int *)optval != 0) && ((*(const int *)optval < 8) || (*(const int *)optval > 0xffff)))
+		/* Level: IPPROTO_UDPLITE */
+		case IPPROTO_UDPLITE:
+			/* Special case: all IPPROTO_UDPLITE option take an int */
+			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB(sock, optlen, int);
+			/* If this is no UDP lite socket, ignore any options. */
+			if (!NETCONNTYPE_ISUDPLITE(netconn_type(sock->conn)))
 			{
-				/* don't allow illegal values! */
-				sock->conn->pcb.udp->chksum_len_tx = 8;
+				return ENOPROTOOPT;
 			}
-			else
+			switch (optname)
 			{
-				sock->conn->pcb.udp->chksum_len_tx = (u16_t) * (const int *)optval;
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_UDPLITE, UDPLITE_SEND_CSCOV) -> %d\n", s, (*(const int *)optval)));
+				case UDPLITE_SEND_CSCOV:
+					if ((*(const int *)optval != 0) &&
+					    ((*(const int *)optval < 8) || (*(const int *)optval > 0xffff)))
+					{
+						/* don't allow illegal values! */
+						sock->conn->pcb.udp->chksum_len_tx = 8;
+					}
+					else
+					{
+						sock->conn->pcb.udp->chksum_len_tx = (u16_t) * (const int *)optval;
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_UDPLITE, UDPLITE_SEND_CSCOV) -> %d\n",
+					             s,
+					             (*(const int *)optval)));
+					break;
+				case UDPLITE_RECV_CSCOV:
+					if ((*(const int *)optval != 0) &&
+					    ((*(const int *)optval < 8) || (*(const int *)optval > 0xffff)))
+					{
+						/* don't allow illegal values! */
+						sock->conn->pcb.udp->chksum_len_rx = 8;
+					}
+					else
+					{
+						sock->conn->pcb.udp->chksum_len_rx = (u16_t) * (const int *)optval;
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_UDPLITE, UDPLITE_RECV_CSCOV) -> %d\n",
+					             s,
+					             (*(const int *)optval)));
+					break;
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_UDPLITE, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
 			break;
-		case UDPLITE_RECV_CSCOV:
-			if ((*(const int *)optval != 0) && ((*(const int *)optval < 8) || (*(const int *)optval > 0xffff)))
-			{
-				/* don't allow illegal values! */
-				sock->conn->pcb.udp->chksum_len_rx = 8;
-			}
-			else
-			{
-				sock->conn->pcb.udp->chksum_len_rx = (u16_t) * (const int *)optval;
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_UDPLITE, UDPLITE_RECV_CSCOV) -> %d\n", s, (*(const int *)optval)));
-			break;
-		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_UDPLITE, UNIMPL: optname=0x%x, ..)\n", s, optname));
-			err = ENOPROTOOPT;
-			break;
-		} /* switch (optname) */
-		break;
 #endif /* LWIP_UDP */
-	/* Level: IPPROTO_RAW */
-	case IPPROTO_RAW:
-		switch (optname)
-		{
+		/* Level: IPPROTO_RAW */
+		case IPPROTO_RAW:
+			switch (optname)
+			{
 #if LWIP_IPV6 && LWIP_RAW
-		case IPV6_CHECKSUM:
-			/* It should not be possible to disable the checksum generation with ICMPv6
-			 * as per RFC 3542 chapter 3.1 */
-			if (sock->conn->pcb.raw->protocol == IPPROTO_ICMPV6)
-			{
-				return EINVAL;
-			}
+				case IPV6_CHECKSUM:
+					/* It should not be possible to disable the checksum generation with ICMPv6
+					 * as per RFC 3542 chapter 3.1 */
+					if (sock->conn->pcb.raw->protocol == IPPROTO_ICMPV6)
+					{
+						return EINVAL;
+					}
 
-			LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_RAW);
-			if (*(const int *)optval < 0)
-			{
-				sock->conn->pcb.raw->chksum_reqd = 0;
-			}
-			else if (*(const int *)optval & 1)
-			{
-				/* Per RFC3542, odd offsets are not allowed */
-				return EINVAL;
-			}
-			else
-			{
-				sock->conn->pcb.raw->chksum_reqd = 1;
-				sock->conn->pcb.raw->chksum_offset = (u16_t) * (const int *)optval;
-			}
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_RAW, IPV6_CHECKSUM, ..) -> %d\n", s, sock->conn->pcb.raw->chksum_reqd));
-			break;
+					LWIP_SOCKOPT_CHECK_OPTLEN_CONN_PCB_TYPE(sock, optlen, int, NETCONN_RAW);
+					if (*(const int *)optval < 0)
+					{
+						sock->conn->pcb.raw->chksum_reqd = 0;
+					}
+					else if (*(const int *)optval & 1)
+					{
+						/* Per RFC3542, odd offsets are not allowed */
+						return EINVAL;
+					}
+					else
+					{
+						sock->conn->pcb.raw->chksum_reqd = 1;
+						sock->conn->pcb.raw->chksum_offset = (u16_t) * (const int *)optval;
+					}
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_RAW, IPV6_CHECKSUM, ..) -> %d\n",
+					             s,
+					             sock->conn->pcb.raw->chksum_reqd));
+					break;
 #endif /* LWIP_IPV6 && LWIP_RAW */
+				default:
+					LWIP_DEBUGF(SOCKETS_DEBUG,
+					            ("lwip_setsockopt(%d, IPPROTO_RAW, UNIMPL: optname=0x%x, ..)\n",
+					             s,
+					             optname));
+					err = ENOPROTOOPT;
+					break;
+			} /* switch (optname) */
+			break;
 		default:
-			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, IPPROTO_RAW, UNIMPL: optname=0x%x, ..)\n", s, optname));
+			LWIP_DEBUGF(SOCKETS_DEBUG,
+			            ("lwip_setsockopt(%d, level=0x%x, UNIMPL: optname=0x%x, ..)\n", s, level, optname));
 			err = ENOPROTOOPT;
 			break;
-		} /* switch (optname) */
-		break;
-	default:
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_setsockopt(%d, level=0x%x, UNIMPL: optname=0x%x, ..)\n", s, level, optname));
-		err = ENOPROTOOPT;
-		break;
 	} /* switch (level) */
 
 	return err;
@@ -2840,92 +3058,93 @@ int lwip_ioctl(int s, long cmd, void *argp)
 	switch (cmd)
 	{
 #if LWIP_SO_RCVBUF || LWIP_FIONREAD_LINUXMODE
-	case FIONREAD:
-		if (!argp)
-		{
-			sock_set_errno(sock, EINVAL);
-			return -1;
-		}
-#if LWIP_FIONREAD_LINUXMODE
-		if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_TCP)
-		{
-			struct pbuf *p;
-			if (sock->lastdata)
+		case FIONREAD:
+			if (!argp)
 			{
-				p = ((struct netbuf *)sock->lastdata)->p;
-				*((int *)argp) = p->tot_len - sock->lastoffset;
+				sock_set_errno(sock, EINVAL);
+				return -1;
 			}
-			else
+#if LWIP_FIONREAD_LINUXMODE
+			if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_TCP)
 			{
-				struct netbuf *rxbuf;
-				err_t err;
-				if (sock->rcvevent <= 0)
+				struct pbuf *p;
+				if (sock->lastdata)
 				{
-					*((int *)argp) = 0;
+					p = ((struct netbuf *)sock->lastdata)->p;
+					*((int *)argp) = p->tot_len - sock->lastoffset;
 				}
 				else
 				{
-					err = netconn_recv(sock->conn, &rxbuf);
-					if (err != ERR_OK)
+					struct netbuf *rxbuf;
+					err_t err;
+					if (sock->rcvevent <= 0)
 					{
 						*((int *)argp) = 0;
 					}
 					else
 					{
-						sock->lastdata = rxbuf;
-						sock->lastoffset = 0;
-						*((int *)argp) = rxbuf->p->tot_len;
+						err = netconn_recv(sock->conn, &rxbuf);
+						if (err != ERR_OK)
+						{
+							*((int *)argp) = 0;
+						}
+						else
+						{
+							sock->lastdata = rxbuf;
+							sock->lastoffset = 0;
+							*((int *)argp) = rxbuf->p->tot_len;
+						}
 					}
 				}
+				return 0;
 			}
-			return 0;
-		}
 #endif /* LWIP_FIONREAD_LINUXMODE */
 
 #if LWIP_SO_RCVBUF
-		/* we come here if either LWIP_FIONREAD_LINUXMODE==0 or this is a TCP socket */
-		SYS_ARCH_GET(sock->conn->recv_avail, recv_avail);
-		if (recv_avail < 0)
-		{
-			recv_avail = 0;
-		}
-		*((int *)argp) = recv_avail;
-
-		/* Check if there is data left from the last recv operation. /maq 041215 */
-		if (sock->lastdata)
-		{
-			struct pbuf *p = (struct pbuf *)sock->lastdata;
-			if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_TCP)
+			/* we come here if either LWIP_FIONREAD_LINUXMODE==0 or this is a TCP socket */
+			SYS_ARCH_GET(sock->conn->recv_avail, recv_avail);
+			if (recv_avail < 0)
 			{
-				p = ((struct netbuf *)p)->p;
+				recv_avail = 0;
 			}
-			buflen = p->tot_len;
-			buflen -= sock->lastoffset;
+			*((int *)argp) = recv_avail;
 
-			*((int *)argp) += buflen;
-		}
+			/* Check if there is data left from the last recv operation. /maq 041215 */
+			if (sock->lastdata)
+			{
+				struct pbuf *p = (struct pbuf *)sock->lastdata;
+				if (NETCONNTYPE_GROUP(netconn_type(sock->conn)) != NETCONN_TCP)
+				{
+					p = ((struct netbuf *)p)->p;
+				}
+				buflen = p->tot_len;
+				buflen -= sock->lastoffset;
 
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_ioctl(%d, FIONREAD, %p) = %" U16_F "\n", s, argp, *((u16_t *)argp)));
-		sock_set_errno(sock, 0);
-		return 0;
+				*((int *)argp) += buflen;
+			}
+
+			LWIP_DEBUGF(SOCKETS_DEBUG,
+			            ("lwip_ioctl(%d, FIONREAD, %p) = %" U16_F "\n", s, argp, *((u16_t *)argp)));
+			sock_set_errno(sock, 0);
+			return 0;
 #else  /* LWIP_SO_RCVBUF */
-		break;
+			break;
 #endif /* LWIP_SO_RCVBUF */
 #endif /* LWIP_SO_RCVBUF || LWIP_FIONREAD_LINUXMODE */
 
-	case (long)FIONBIO:
-		val = 0;
-		if (argp && *(u32_t *)argp)
-		{
-			val = 1;
-		}
-		netconn_set_nonblocking(sock->conn, val);
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_ioctl(%d, FIONBIO, %d)\n", s, val));
-		sock_set_errno(sock, 0);
-		return 0;
+		case (long)FIONBIO:
+			val = 0;
+			if (argp && *(u32_t *)argp)
+			{
+				val = 1;
+			}
+			netconn_set_nonblocking(sock->conn, val);
+			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_ioctl(%d, FIONBIO, %d)\n", s, val));
+			sock_set_errno(sock, 0);
+			return 0;
 
-	default:
-		break;
+		default:
+			break;
 	} /* switch (cmd) */
 	LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_ioctl(%d, UNIMPL: 0x%lx, %p)\n", s, cmd, argp));
 	sock_set_errno(sock, ENOSYS); /* not yet implemented */
@@ -2948,27 +3167,27 @@ int lwip_fcntl(int s, int cmd, int val)
 
 	switch (cmd)
 	{
-	case F_GETFL:
-		ret = netconn_is_nonblocking(sock->conn) ? O_NONBLOCK : 0;
-		sock_set_errno(sock, 0);
-		break;
-	case F_SETFL:
-		if ((val & ~O_NONBLOCK) == 0)
-		{
-			/* only O_NONBLOCK, all other bits are zero */
-			netconn_set_nonblocking(sock->conn, val & O_NONBLOCK);
-			ret = 0;
+		case F_GETFL:
+			ret = netconn_is_nonblocking(sock->conn) ? O_NONBLOCK : 0;
 			sock_set_errno(sock, 0);
-		}
-		else
-		{
+			break;
+		case F_SETFL:
+			if ((val & ~O_NONBLOCK) == 0)
+			{
+				/* only O_NONBLOCK, all other bits are zero */
+				netconn_set_nonblocking(sock->conn, val & O_NONBLOCK);
+				ret = 0;
+				sock_set_errno(sock, 0);
+			}
+			else
+			{
+				sock_set_errno(sock, ENOSYS); /* not yet implemented */
+			}
+			break;
+		default:
+			LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_fcntl(%d, UNIMPL: %d, %d)\n", s, cmd, val));
 			sock_set_errno(sock, ENOSYS); /* not yet implemented */
-		}
-		break;
-	default:
-		LWIP_DEBUGF(SOCKETS_DEBUG, ("lwip_fcntl(%d, UNIMPL: %d, %d)\n", s, cmd, val));
-		sock_set_errno(sock, ENOSYS); /* not yet implemented */
-		break;
+			break;
 	}
 	return ret;
 }
@@ -3020,7 +3239,9 @@ static void lwip_socket_unregister_membership(int s, const ip4_addr_t *if_addr, 
 
 	for (i = 0; i < LWIP_SOCKET_MAX_MEMBERSHIPS; i++)
 	{
-		if ((socket_ipv4_multicast_memberships[i].sock == sock) && ip4_addr_cmp(&socket_ipv4_multicast_memberships[i].if_addr, if_addr) && ip4_addr_cmp(&socket_ipv4_multicast_memberships[i].multi_addr, multi_addr))
+		if ((socket_ipv4_multicast_memberships[i].sock == sock) &&
+		    ip4_addr_cmp(&socket_ipv4_multicast_memberships[i].if_addr, if_addr) &&
+		    ip4_addr_cmp(&socket_ipv4_multicast_memberships[i].multi_addr, multi_addr))
 		{
 			socket_ipv4_multicast_memberships[i].sock = NULL;
 			ip4_addr_set_zero(&socket_ipv4_multicast_memberships[i].if_addr);

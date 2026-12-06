@@ -14,6 +14,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   framebuffer, ACPI RSDP, optional ramdisk). The kernel accepts it next to PVH,
   which stays for `bmake run-*`. `bmake efi`; `tools/run-uefi-x86_64.sh` boots a
   disk-image copy under QEMU + OVMF with no `-kernel`.
+- **`tests/errnotest`** (W-009 step E0). Provokes errors through real
+  system calls and checks that `errno` matches the symbolic constant.
+
+### Fixed
+- **errno numbers seen by userland** (W-009 step E1). The kernel had three
+  errno numberings (`sys/errno.h` FreeBSD, `ubixos/errno.h` and lwIP's
+  `net/errno.h` Linux), and musl decodes Linux numbers, so every error above
+  34 from a FreeBSD-numbered handler arrived under the wrong name (EAGAIN from
+  a pipe or tty as EDEADLK, ENOSYS as EREMCHG, ELOOP as ETIME). The kernel now
+  uses `sys/errno.h` only, and each arch's syscall exit renumbers the result
+  for libc (`errno_to_user`, removed again when musl moves to FreeBSD values in
+  step E2). Socket calls returned a bare -1 (EPERM) for every lwIP failure;
+  they now return lwIP's errno (EINPROGRESS, EAGAIN, ECONNREFUSED, ...), and
+  `SO_ERROR` is renumbered too.
+- **Wrong error kinds found by `errnotest`** (W-009), on both arches:
+  `rmdir` of a non-empty directory reported success (UbixFS refused it; the
+  refusal was dropped) and now fails with ENOTEMPTY; `read`/`write` on a bad
+  descriptor gave EPERM, now EBADF; `open` of a path longer than the kernel's
+  1024-byte path buffers was silently truncated (ENOENT), now ENAMETOOLONG;
+  `open` with no free descriptor "succeeded" with fd 12 or 24 (a positive
+  errno from `falloc`), and invalid access-mode flags returned success — both
+  now fail properly; socket calls on a non-socket give ENOTSOCK instead of
+  EBADF; `connect` to a closed port gives ECONNREFUSED instead of ECONNRESET;
+  `getdirentries` on a non-directory returned +9 as a byte count, now EBADF.
 
 ## [3.1.0] - 2026-10-15
 
