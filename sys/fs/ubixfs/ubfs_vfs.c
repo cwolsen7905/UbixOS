@@ -1073,7 +1073,7 @@ static int ubfs_vfs_mkdir(char *path, void *vfd)
  *
  * @return 0 on success, -1 on failure.
  */
-static int ubfs_vfs_unlink_locked(char *path, void *vmp)
+static int ubfs_vfs_unlink_locked(const char *path, void *vmp)
 {
 	struct vfs_mountPoint *mp = (struct vfs_mountPoint *)vmp;
 	struct ubfs_mount *m;
@@ -1090,7 +1090,7 @@ static int ubfs_vfs_unlink_locked(char *path, void *vmp)
 }
 
 /** ubfs_vfs_unlink with the UbixFS lock held (see ubfs_lock). */
-static int ubfs_vfs_unlink(char *path, void *vmp)
+static int ubfs_vfs_unlink(const char *path, void *vmp)
 {
 	int r;
 

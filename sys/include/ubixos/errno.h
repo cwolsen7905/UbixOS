@@ -41,7 +41,7 @@
 #define ENOERR 0 /* No error */
 
 #ifndef errno
-extern int errno; /* lwIP's socket layer (sys/net/api/err.c) */
+extern int errno; // NOLINT(readability-identifier-naming): lwIP's socket layer (sys/net/api/err.c)
 #endif
 
 #endif /* _UBIXOS_ERRNO_H */
