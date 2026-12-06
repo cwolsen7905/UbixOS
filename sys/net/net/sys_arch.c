@@ -697,6 +697,7 @@ sys_thread_t sys_thread_new(const char *name, void (*thread)(void *arg), void *a
 	// void sys_thread_new(void (*function)(void), void *arg) {
 	struct sys_thread *new_thread = 0x0;
 	// struct thread_start_param *thread_param;
+	(void)stacksize; /* ubthread stacks are a fixed size */
 	prio = 1;
 	LWIP_ASSERT("Non-positive prio", prio > 0);
 	LWIP_ASSERT("Prio is too big", prio < 20);
@@ -817,7 +818,7 @@ static u_int32_t cond_wait(ubthread_cond_t *cond, ubthread_mutex_t *mutex, u_int
 	}
 
 	gettimeofday(&rtime2, &tz);
-	tdiff = (rtime2.tv_sec - rtime1.tv_sec) * 1000 + (rtime2.tv_usec - rtime1.tv_usec) / 1000;
+	tdiff = (unsigned int)((rtime2.tv_sec - rtime1.tv_sec) * 1000L + (rtime2.tv_usec - rtime1.tv_usec) / 1000);
 	return tdiff > 0 ? tdiff : 1;
 }
 
@@ -1158,7 +1159,7 @@ int sys_setsockopt(struct thread *td, struct sys_setsockopt_args *args)
  *
  * @return 0 on success, -errno on a malformed/unsupported address.
  */
-static int posix_to_lwip_addr(u_int8_t *dst, const u_int8_t *src, int len)
+static int posix_to_lwip_addr(u_int8_t *dst, const u_int8_t *src, unsigned int len)
 {
 	u_int16_t family;
 	if (!src || len < 2 || len > 28)
@@ -1167,7 +1168,7 @@ static int posix_to_lwip_addr(u_int8_t *dst, const u_int8_t *src, int len)
 	family = src[0] | ((u_int16_t)src[1] << 8); /* little-endian uint16 family */
 	if (family == AF_INET)
 	{
-		if (len < (int)sizeof(struct sockaddr_in))
+		if (len < sizeof(struct sockaddr_in))
 			return (-EINVAL);
 	}
 	else if (family != AF_UNSPEC)
@@ -1184,7 +1185,7 @@ static int posix_to_lwip_addr(u_int8_t *dst, const u_int8_t *src, int len)
  *
  * @param len  Bytes to copy into dst; nothing is done if len < 2.
  */
-static void lwip_to_posix_addr(u_int8_t *dst, const u_int8_t *src, int len)
+static void lwip_to_posix_addr(u_int8_t *dst, const u_int8_t *src, unsigned int len)
 {
 	u_int8_t family;
 	if (len < 2)
@@ -1754,7 +1755,8 @@ int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 	size_t total, off;
 	unsigned int i;
 	void *kbuf = NULL;
-	u_int8_t kaddr[28];
+	u_int32_t kaddr_storage[7]; /* 28 bytes, 4-byte aligned for IS_SOCK_ADDR_ALIGNED */
+	u_int8_t *kaddr = (u_int8_t *)kaddr_storage;
 	int flags, ret;
 
 	getfd(td, &fd, args->s);
@@ -1823,7 +1825,8 @@ int sys_sendmsg(struct thread *td, struct sys_sendmsg_args *args)
 			td->td_retval[0] = aerr;
 			return (-1);
 		}
-		ret = lwip_sendto(fd->socket, kbuf, (int)total, flags, kaddr, umsg->msg_namelen);
+		ret =
+		    lwip_sendto(fd->socket, kbuf, (int)total, flags, (const struct sockaddr *)kaddr, umsg->msg_namelen);
 	}
 	else
 	{
