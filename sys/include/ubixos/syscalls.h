@@ -35,9 +35,9 @@
 
 #define SYSCALLS_MAX 1024
 
-#define  PSL_C           0x00000001      /* carry bit */
-#define  EJUSTRETURN     (-2)            /* don't modify regs, just return */
-#define  ERESTART        (-1)            /* restart syscall */
+#define PSL_C 0x00000001 /* carry bit */
+#define EJUSTRETURN (-2) /* don't modify regs, just return */
+#define ERESTART (-1)    /* restart syscall */
 
 #define ARG_COUNT(name) (sizeof(struct name) / sizeof(register_t))
 
@@ -49,22 +49,24 @@
  #define SYSCALL_DEBUG   4
  */
 
-///This is all the types of systems calls
-typedef enum {
-    SYSCALL_INVALID,  ///< Invalid call
-    SYSCALL_VALID,  ///< Valid call
-    SYSCALL_DUMMY,  ///< Dummy call
-    SYSCALL_NOTIMP,  ///< Call not implemented
-    SYSCALL_DEBUG  ///< Turn on debugging for the call
+/// This is all the types of systems calls
+typedef enum
+{
+	SYSCALL_INVALID, ///< Invalid call
+	SYSCALL_VALID,   ///< Valid call
+	SYSCALL_DUMMY,   ///< Dummy call
+	SYSCALL_NOTIMP,  ///< Call not implemented
+	SYSCALL_DEBUG    ///< Turn on debugging for the call
 } syscallType_t;
 
-typedef int sys_call_t(struct thread*, void*);
+typedef int sys_call_t(struct thread *, void *);
 
-struct syscall_entry {
-        int sc_args;
-        char *sc_name;
-        sys_call_t *sc_entry;
-        syscallType_t sc_status;
+struct syscall_entry
+{
+	int sc_args;
+	char *sc_name;
+	sys_call_t *sc_entry;
+	syscallType_t sc_status;
 };
 
 /*
