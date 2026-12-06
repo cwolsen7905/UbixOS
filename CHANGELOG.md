@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now fail properly; socket calls on a non-socket give ENOTSOCK instead of
   EBADF; `connect` to a closed port gives ECONNREFUSED instead of ECONNRESET;
   `getdirentries` on a non-directory returned +9 as a byte count, now EBADF.
+- **Socket option and `sendmsg` fixes** (W-009 follow-up). `setsockopt`
+  always reported success; it now returns lwIP's error (e.g. ENOPROTOOPT) and
+  rejects an option value longer than 256 bytes instead of allocating
+  whatever length userland passed. `sendmsg` with a destination address gave
+  lwIP an unaligned buffer, which its alignment check rejects; it now uses
+  aligned storage like `sendto`, `connect` and `bind`.
 
 ## [3.1.0] - 2026-10-15
 
