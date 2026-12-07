@@ -71,6 +71,11 @@ static struct vm_filecache_entry *g_inact_head = NULL; /* LRU end — reclaimed 
 static struct vm_filecache_entry *g_inact_tail = NULL; /* MRU end — pushed here */
 static u_int32_t g_inact_count = 0;
 
+/**
+ * Count the cached pages, active and inactive (for /proc/meminfo).
+ *
+ * @return the number of pages the cache holds.
+ */
 u_int32_t vm_filecache_page_count(void)
 {
 	return (g_filecache_count);
@@ -183,6 +188,68 @@ u_int32_t vm_filecache_lookup_ref(void *mp, u_int64_t fileid, off_t offset)
 }
 
 /**
+ * Drop the cached pages covering [offset, offset+len) of (mp, fileid).
+ *
+ * An inactive page is unhashed and freed.  A page still mapped by a live
+ * process is only removed from the key chain: the mapper keeps its (now
+ * old) contents, no later mmap adopts it, and it stays phys-hashed so the
+ * last unmap still finds it and the inactive LRU reclaims it.
+ */
+void vm_filecache_invalidate(void *mp, u_int64_t fileid, off_t offset, u_int64_t len)
+{
+	off_t first, last, p;
+
+	if (len == 0)
+		return;
+	first = offset & ~((off_t)PAGE_SIZE - 1);
+	last = (offset + (off_t)len + (off_t)PAGE_SIZE - 1) & ~((off_t)PAGE_SIZE - 1);
+
+	for (p = first; p < last; p += PAGE_SIZE)
+	{
+		struct vm_filecache_entry *e, **pp;
+		u_int32_t free_phys = 0;
+
+		if (g_filecache_count == 0) /* nothing cached at all: the common case */
+			return;
+
+		spinLock(&g_filecache_lock);
+		e = find_key(mp, fileid, p);
+		if (e != NULL)
+		{
+			for (pp = &g_key_buckets[key_hash(mp, fileid, p)]; *pp != NULL; pp = &(*pp)->key_next)
+			{
+				if (*pp == e)
+				{
+					*pp = e->key_next;
+					break;
+				}
+			}
+			e->key_next = NULL;
+			if (e->refcnt == 0)
+			{
+				inact_remove(e);
+				for (pp = &g_phys_buckets[phys_hash(e->phys)]; *pp != NULL; pp = &(*pp)->phys_next)
+				{
+					if (*pp == e)
+					{
+						*pp = e->phys_next;
+						break;
+					}
+				}
+				free_phys = e->phys;
+				g_filecache_count--;
+				kfree(e);
+			}
+		}
+		spinUnlock(&g_filecache_lock);
+
+		/* free_page outside the cache lock (it takes the VMM allocator lock). */
+		if (free_phys != 0)
+			free_page(free_phys);
+	}
+}
+
+/**
  * Insert a freshly read page for (mp, fileid, offset) with refcount 1.
  *
  * @return 0 if inserted, -1 on duplicate (winner in @phys_out) or OOM.
@@ -239,6 +306,11 @@ int vm_filecache_insert(void *mp, u_int64_t fileid, off_t offset, u_int32_t phys
 	return (0);
 }
 
+/**
+ * Add one reference to the cache entry owning @phys (fork sharing a page).
+ *
+ * @return 1 if @phys is a cached page, 0 if it is not.
+ */
 int vm_filecache_ref_phys(u_int32_t phys)
 {
 	struct vm_filecache_entry *e;
@@ -259,6 +331,12 @@ int vm_filecache_ref_phys(u_int32_t phys)
 	return (found);
 }
 
+/**
+ * Drop one reference from the entry owning @phys; at zero it moves to the
+ * inactive LRU and stays cached until reclaimed.
+ *
+ * @return 1 if @phys is a cached page (the caller must not free it), 0 if not.
+ */
 int vm_filecache_unref_phys(u_int32_t phys)
 {
 	struct vm_filecache_entry *e;

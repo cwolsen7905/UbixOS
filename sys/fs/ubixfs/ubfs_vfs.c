@@ -29,7 +29,8 @@
 #include <fs/vfs/file.h>
 #include <fs/vfs/bcache.h> /* bcache_read/write (raw vdev) */
 #include <fs/ubixfs/ubfs_vfs.h>
-#include <api/ubfs_pool.h> /* struct ubix_pool_info (ubpool/ubfs query) */
+#include <api/ubfs_pool.h>    /* struct ubix_pool_info (ubpool/ubfs query) */
+#include <vmm/vm_filecache.h> /* vm_filecache_invalidate: the mmap cache keys on reusable object ids */
 
 #include <ubfs_fs.h>
 #include <ubfs_dsl.h>
@@ -61,6 +62,7 @@ struct ubfs_mount
 	ubfs_dataset_phys_t dp;
 	ubfs_fs_t fs;
 	uint64_t ds_obj;
+	void *vmp; /* our struct vfs_mountPoint: the mmap page cache's mount key */
 };
 
 /*
@@ -167,6 +169,22 @@ static void openobj_ref(struct ubfs_mount *m, uint64_t obj)
 }
 
 /**
+ * Free object @obj, first dropping any mmap-cached pages of it.
+ *
+ * The page cache is keyed by (mount, object id, offset) and object ids are
+ * reused, so pages left cached here would be served to the next file that is
+ * given this id (a stale archive member header broke the in-OS clang link).
+ */
+static void ubfs_free_object_uncached(struct ubfs_mount *m, uint64_t obj)
+{
+	ubfs_inode_t in;
+
+	if (m->vmp != NULL && ubfs_fs_getattr(&m->fs, obj, &in) == 0)
+		vm_filecache_invalidate(m->vmp, obj, 0, in.size);
+	ubfs_fs_free_object(&m->fs, obj);
+}
+
+/**
  * Drop one open handle on (@m, @obj); on the last one free the object if it was
  * unlinked while open (orphaned) and commit.
  */
@@ -183,7 +201,7 @@ static void openobj_unref(struct ubfs_mount *m, uint64_t obj)
 		*pp = o->next;
 		if (o->orphan && m->writable)
 		{
-			ubfs_fs_free_object(&m->fs, obj);
+			ubfs_free_object_uncached(m, obj);
 			ubfs_commit(m);
 		}
 		kfree(o);
@@ -208,7 +226,7 @@ static int ubfs_unlink_path(struct ubfs_mount *m, const char *path)
 	if (o != NULL && o->count > 0)
 		o->orphan = 1;
 	else
-		ubfs_fs_free_object(&m->fs, obj);
+		ubfs_free_object_uncached(m, obj);
 	return (0);
 }
 
@@ -443,6 +461,7 @@ static int ubfs_vfs_initfs_locked(struct vfs_mountPoint *mp)
 	ubfs_fs_init(&m->fs, &m->os, 0);
 
 	mp->fsInfo = m;
+	m->vmp = mp;
 	g_mount = m;
 	kprintf("ubixfs: mounted %s pool (%s) at %s\n",
 	        m->rawdev ? "raw" : "loopback",
@@ -746,6 +765,9 @@ static int ubfs_vfs_write_locked(fileDescriptor_t *fd, char *data, off_t offset,
 	ubfs_touch_clock(f->m); /* stamp mtime/ctime with the wall clock */
 	if (ubfs_fs_write(&f->m->fs, f->obj, (uint64_t)offset, data, (uint64_t)size) < 0)
 		return (-1);
+	/* Pages an earlier mmap cached for this range now hold old bytes. */
+	if (f->m->vmp != NULL)
+		vm_filecache_invalidate(f->m->vmp, f->obj, offset, (u_int64_t)size);
 	if (ubfs_commit(f->m) < 0)
 		return (-1);
 
