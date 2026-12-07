@@ -84,7 +84,11 @@ cp -R "${_musl}/obj/include" "${STAGE}/rt/ubix/obj/musl/obj/"
 echo "stage-image: $(wc -l < "${STAGE}/srcfiles.all") source files ($(du -sh "${STAGE}/src" | cut -f1)), runtime $(du -sh "${STAGE}/rt" | cut -f1)"
 "${UBFS}" mkdir "${POOL}" /usr/src/llvm >/dev/null 2>&1 || true
 for d in "${STAGE}"/src/*; do
-	"${UBFS}" cpr "${d}" "${POOL}:/usr/src/llvm/$(basename "${d}")"
+	if [ -d "${d}" ]; then
+		"${UBFS}" cpr "${d}" "${POOL}:/usr/src/llvm/$(basename "${d}")"
+	else
+		"${UBFS}" cp "${d}" "${POOL}:/usr/src/llvm/$(basename "${d}")"
+	fi
 done
 "${UBFS}" mkdir "${POOL}" /usr/lib/llvm-rt >/dev/null 2>&1 || true
 for d in "${STAGE}"/rt/*; do
