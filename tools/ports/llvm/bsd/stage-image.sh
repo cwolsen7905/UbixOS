@@ -16,6 +16,13 @@
 #                        crt1.o/crti.o/crtn.o, libc.a and generated headers, laid
 #                        out as the host's build/<arch> is.
 #
+# Environment, for an image built entirely from in-OS output (tools/selfhost.sh):
+#   RT_INSTALL=dir   take libc++/libc++abi/libunwind headers, libs and the stub
+#                    archives from an `rt install` tree instead of the host's
+#                    runtimes build;
+#   UBIX_BUILD=dir   take musl's crt files, libc.a and generated headers from
+#                    this world build dir (default build/<arch>).
+#
 # The pool must have room for the source and the objects (~130 MB source, ~1.1 GB objects): build the image with
 # POOL_SIZE_MB=6150 POOL_FS_MB=6144 (see README.md).
 #
@@ -26,7 +33,8 @@ ARCH=${2:-aarch64}
 BSD=$(cd "$(dirname "$0")" && pwd)
 SRCTOP=$(cd "${BSD}/../../../.." && pwd)
 WRKSRC=${SRCTOP}/build/ports/llvm-18.1.8
-RTBLD=${WRKSRC}/build-rt-${ARCH}
+RTBLD=${RT_INSTALL:-${WRKSRC}/build-rt-${ARCH}}
+UBIX_BUILD=${UBIX_BUILD:-${SRCTOP}/build/${ARCH}}
 UBFS=${UBFS:-${SRCTOP}/tools/ubixfs/ubfs}
 # The union of what the clang (bsd), C++ runtime (rt) and compiler-rt (crt)
 # recipes read, so all three can be rebuilt in-OS.
@@ -75,10 +83,14 @@ for _p in libcxx libcxxabi libunwind; do
 	cp "${WRKSRC}/${_p}/LICENSE.TXT" "${STAGE}/rt/licenses/${_p}.LICENSE.TXT"
 done
 cp "${RTBLD}"/lib/libc++.a "${RTBLD}"/lib/libc++abi.a "${RTBLD}"/lib/libunwind.a "${STAGE}/rt/lib/"
-cp "${WRKSRC}"/musl-stublibs/*.a "${STAGE}/rt/stub/"
-_musl=${SRCTOP}/build/${ARCH}/obj/musl
+if [ -n "${RT_INSTALL}" ]; then
+	cp "${RT_INSTALL}"/stub/*.a "${STAGE}/rt/stub/"
+else
+	cp "${WRKSRC}"/musl-stublibs/*.a "${STAGE}/rt/stub/"
+fi
+_musl=${UBIX_BUILD}/obj/musl
 cp "${_musl}"/lib/crt1.o "${_musl}"/lib/crti.o "${_musl}"/lib/crtn.o "${STAGE}/rt/ubix/obj/musl/lib/"
-cp "${SRCTOP}/build/${ARCH}/lib/libc.a" "${STAGE}/rt/ubix/lib/"
+cp "${UBIX_BUILD}/lib/libc.a" "${STAGE}/rt/ubix/lib/"
 cp -R "${_musl}/obj/include" "${STAGE}/rt/ubix/obj/musl/obj/"
 
 echo "stage-image: $(wc -l < "${STAGE}/srcfiles.all") source files ($(du -sh "${STAGE}/src" | cut -f1)), runtime $(du -sh "${STAGE}/rt" | cut -f1)"

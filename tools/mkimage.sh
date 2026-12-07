@@ -24,6 +24,8 @@
 #   NO_LOADER=1     build without a loader (QEMU -kernel / U-Boot only images)
 #   REQUIRE_LOADER=1  fail instead of continuing when the loader/kernel is missing (CI)
 #   FAT_SIZE_MB, POOL_SIZE_MB, POOL_FS_MB   override the partition sizes
+#   LIBGCC=path     compiler support library for /lib/libgcc.a (default: the
+#                   cross gcc's; tools/selfhost.sh builds compiler-rt's in-OS)
 set -e
 
 # ARCH selects the world build dir + the musl dynamic-linker soname.  Defaults to
@@ -203,7 +205,7 @@ for _o in crtbegin.o crtbeginS.o crtbeginT.o crtend.o crtendS.o; do
 		echo "mkimage: warning: ${BUILD}/lib/${_o} missing — bare on-device clang links will fail" >&2
 	fi
 done
-_libgcc=$(${ARCH}-elf-gcc -print-libgcc-file-name 2>/dev/null || true)
+_libgcc=${LIBGCC:-$(${ARCH}-elf-gcc -print-libgcc-file-name 2>/dev/null || true)}
 if [ -n "${_libgcc}" ] && [ -f "${_libgcc}" ]; then
 	cp "${_libgcc}" "${STAGE}/lib/libgcc.a"
 	cp "${_libgcc}" "${STAGE}/lib/libgcc_s.a" # satisfy ld's --as-needed -lgcc_s lookup
