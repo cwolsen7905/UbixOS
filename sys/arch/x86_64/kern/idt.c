@@ -178,7 +178,13 @@ void x86_64_exception(struct x86_64_trapframe *tf)
 	/* Vectors 32..47 are hardware IRQs (PIC-remapped) — handle + EOI, then IRETQ. */
 	if (tf->vector >= 32)
 	{
-		int ticked = x86_64_irq((unsigned)tf->vector);
+		int ticked;
+
+		/* spinLock must not yield from here: a switch before the EOI leaves the
+		 * vector in service on this CPU (see spinLock in ksupport.c). */
+		curcpu()->irq_depth++;
+		ticked = x86_64_irq((unsigned)tf->vector);
+		curcpu()->irq_depth--;
 
 		/* Preemptive scheduling: a timer tick (IRQ0) that interrupted a *user*
 		 * (ring-3) task preempts it — pick the next runnable task.  The kernel

@@ -71,7 +71,13 @@ void aarch64_exception(u_int64_t kind, void *frame)
 	if (kind == EXC_IRQ)
 	{
 		struct trapframe *tf = (struct trapframe *)frame;
-		int ticked = aarch64_irq_dispatch();
+		int ticked;
+
+		/* spinLock must not yield from here: a switch before the EOI leaves the
+		 * interrupt active on this CPU's GIC (see spinLock in ksupport.c). */
+		curcpu()->irq_depth++;
+		ticked = aarch64_irq_dispatch();
+		curcpu()->irq_depth--;
 		int from_el0 = (tf->tf_spsr & SPSR_M_MASK) == 0;
 
 		/* Non-preemptible kernel: only a timer tick that interrupted EL0 (user

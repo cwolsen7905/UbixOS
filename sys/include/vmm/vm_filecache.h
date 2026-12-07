@@ -70,6 +70,16 @@ u_int32_t vm_filecache_lookup_ref(void *mp, u_int64_t fileid, off_t offset);
 int vm_filecache_insert(void *mp, u_int64_t fileid, off_t offset, u_int32_t phys, u_int32_t *phys_out);
 
 /**
+ * Drop cached pages covering [offset, offset+len) of (mp, fileid) so the next
+ * mmap re-reads them from the file system.  Call it whenever a file's bytes
+ * change (write) and before its id can be reused (the object is freed): the
+ * cache is keyed by a REUSABLE id, so a page left behind is served to the next
+ * file that gets the same id.  A page still mapped by a live process is
+ * un-keyed (never adopted again) and freed after its last mapping drops.
+ */
+void vm_filecache_invalidate(void *mp, u_int64_t fileid, off_t offset, u_int64_t len);
+
+/**
  * Add one reference to the cache entry that owns physical page @phys.
  * No-op if @phys is not a cached page (e.g. a vmm_share_region page).
  * Used by fork when a PAGE_SHARED page is shared into the child.

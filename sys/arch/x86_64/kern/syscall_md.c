@@ -22,6 +22,7 @@
 #include <sys/errno.h>          /* EINVAL (getcwd) */
 #include <vmm/vmm_shmap.h>      /* MAP_SHARED write-back */
 #include <x86_64/vmm_layout.h>  /* MMAP_BASE, BRK_BASE (single source of truth) */
+#include <vmm/uregion.h>        /* vmm_uregion_munmap */
 #include <sys/descrip.h>        /* getfd, struct file (file-backed mmap) */
 #include <fs/vfs/file.h>        /* fileDescriptor_t, fread (file-backed mmap) */
 #include <vmm/vm_filecache.h>   /* shared read-only file-page cache */
@@ -262,14 +263,20 @@ u64 x86_64_user_brk(u64 newbrk)
 	return cur;
 }
 
-/* munmap/madvise/msync: the bump allocator does not reclaim frames yet (musl
- * tolerates this for its arena lifetime), but munmap and msync write MAP_SHARED
- * writable file mappings back to their files. */
+/**
+ * munmap: write back MAP_SHARED file pages in the range, then unmap it and free
+ * its frames (mmap maps eagerly, so without this every block musl's allocator
+ * returns stays allocated until exit).  madvise stays a no-op: anonymous mmap
+ * regions have no demand-zero VMA to refill a discarded page from.
+ */
 int sys_munmap(struct thread *td, struct sys_munmap_args *uap)
 {
+	int r;
+
 	vmm_shmap_unmap(_current->id, (uintptr_t)uap->addr, (size_t)uap->len);
-	td->td_retval[0] = 0;
-	return (0);
+	r = vmm_uregion_munmap((u_int64_t *)(uintptr_t)_current->md.md_cr3, (uintptr_t)uap->addr, (size_t)uap->len);
+	td->td_retval[0] = r;
+	return (r < 0 ? -r : 0);
 }
 
 int sys_madvise(struct thread *td, struct sys_madvise_args *uap)

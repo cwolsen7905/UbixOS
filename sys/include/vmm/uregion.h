@@ -45,4 +45,15 @@ uintptr_t vmm_uregion_mmap_anon(u_int64_t *aspace_root, uintptr_t *next, size_t 
  */
 uintptr_t vmm_uregion_brk(u_int64_t *aspace_root, uintptr_t *cur, uintptr_t newbrk);
 
+/**
+ * Unmap [@va, @va + @len) from @aspace_root and release its frames (munmap).
+ *
+ * Pages not mapped are skipped; a shared file-cache page drops one reference and
+ * a wired device page is only unmapped (md_unmap_user_page's rules).  The VA is
+ * not handed back to the bump cursor, so a later mmap never lands on it.
+ *
+ * @return 0, or -EINVAL if @va is not page-aligned or the range leaves user space.
+ */
+int vmm_uregion_munmap(u_int64_t *aspace_root, uintptr_t va, size_t len);
+
 #endif /* _VMM_UREGION_H */

@@ -17,6 +17,7 @@
 #include <vmm/paging.h>  /* PAGE_SIZE */
 #include <lib/kmalloc.h> /* sysID */
 #include <string.h>      /* memset */
+#include <sys/errno.h>   /* EINVAL (munmap) */
 
 /* 64-bit-safe page mask (paging.h's PAGE_MASK is an int and would sign-extend). */
 #define UREGION_PAGE_MASK ((uintptr_t)PAGE_SIZE - 1)
@@ -72,6 +73,35 @@ uintptr_t vmm_uregion_mmap_anon(u_int64_t *aspace_root, uintptr_t *next, size_t 
 	if (!fixed)
 		*next = va + npages * PAGE_SIZE;
 	return va;
+}
+
+/**
+ * Unmap [va, va+len) from a user address space and free its frames.
+ *
+ * Anonymous mmap is eager, so without this a process that maps and unmaps
+ * repeatedly (malloc returning large blocks) keeps every frame until exit.
+ * Shared file-cache pages are released through the cache refcount by
+ * md_unmap_user_page, not freed here.
+ *
+ * @return 0 on success, -EINVAL for an unaligned, empty or non-user range.
+ */
+int vmm_uregion_munmap(u_int64_t *aspace_root, uintptr_t va, size_t len)
+{
+	uintptr_t end, p;
+
+	if ((va & UREGION_PAGE_MASK) != 0 || len == 0)
+		return (-EINVAL);
+	end = (va + (uintptr_t)len + UREGION_PAGE_MASK) & ~UREGION_PAGE_MASK;
+	if (va < VMM_USER_START || end <= va || end - 1 > VMM_USER_END)
+		return (-EINVAL);
+	if (aspace_root == 0)
+		return (0);
+	for (p = va; p < end; p += PAGE_SIZE)
+	{
+		if (md_user_mapped(aspace_root, (u_int64_t)p))
+			md_unmap_user_page(aspace_root, (u_int64_t)p);
+	}
+	return (0);
 }
 
 uintptr_t vmm_uregion_brk(u_int64_t *aspace_root, uintptr_t *cur, uintptr_t newbrk)

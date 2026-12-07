@@ -276,6 +276,34 @@ for _sub in sbin usr/bin usr/sbin usr/lib usr/tests; do
 	done
 done
 
+# cc / c++ / clang++: clang picks C or C++ mode from argv[0], so these are just
+# symlinks (cpr keeps symlinks, as for ld-musl above).  clang++.cfg is loaded by
+# the driver in C++ mode whatever the name: it points C++ at the libc++ that
+# tools/ports/llvm/bsd/stage-image.sh puts in /usr/lib/llvm-rt (the musl stubs
+# satisfy the -lm the C++ driver adds; musl has libm inside libc).
+if [ -f "${STAGE}/usr/bin/clang" ]; then
+	for _alias in cc c++ clang++; do
+		rm -f "${STAGE}/usr/bin/${_alias}"
+		ln -s clang "${STAGE}/usr/bin/${_alias}"
+	done
+	# The toolchain is Apache-2.0 WITH LLVM-exception: ship its license with it.
+	_llvm_lic=build/ports/llvm-18.1.8/LICENSE.TXT
+	if [ -f "${_llvm_lic}" ]; then
+		mkdir -p "${STAGE}/usr/share/licenses/llvm"
+		cp "${_llvm_lic}" "${STAGE}/usr/share/licenses/llvm/LICENSE.TXT"
+	else
+		echo "mkimage: warning: ${_llvm_lic} missing — image ships clang without its license" >&2
+	fi
+	cat > "${STAGE}/usr/bin/clang++.cfg" <<'EOF'
+-stdlib=libc++
+-nostdinc++
+-isystem /usr/lib/llvm-rt/include/c++/v1
+-L/usr/lib/llvm-rt/lib
+-L/usr/lib/llvm-rt/stub
+-Wl,-lc++abi,-lunwind
+EOF
+fi
+
 # System config files (etc/).  resolv.conf is the critical
 # one (musl reads it for the nameserver); also csh.cshrc/csh.login, motd,
 # termcap, fstab to parity with the i386 image.

@@ -35,11 +35,16 @@
 #define DYN_MAIN_BASE 0x100000000UL   /* PIE main exe load base   (L1 idx 4) */
 #define DYN_INTERP_BASE 0x140000000UL /* dynamic linker load base (L1 idx 5) */
 
-/* Initial user stack for a dynamically-linked program (argv/env/auxv in the top
- * page).  64 pages = 256 KB — busybox et al. need more than one page. */
+/* User stack.  DYN_STACK_MAX_PAGES (64 MB) of the stack block are reserved; the
+ * top DYN_STACK_PAGES (256 KB, argv/env/auxv in the top page) are mapped at exec,
+ * and the rest is an anonymous VMA that demand-fills as the stack grows down.
+ * clang needs megabytes of stack for LLVM's own sources (it asks for 8 MB); a
+ * fixed 256 KB stack overflowed.  Below DYN_STACK_VA is unmapped: a guard. */
 #define DYN_STACK_VA 0x180000000UL
+#define DYN_STACK_MAX_PAGES 16384
 #define DYN_STACK_PAGES 64
-#define DYN_STACK_TOP (DYN_STACK_VA + (u_int64_t)DYN_STACK_PAGES * PAGE_SIZE)
+#define DYN_STACK_TOP (DYN_STACK_VA + (u_int64_t)DYN_STACK_MAX_PAGES * PAGE_SIZE)
+#define DYN_STACK_EAGER_VA (DYN_STACK_TOP - (u_int64_t)DYN_STACK_PAGES * PAGE_SIZE)
 
 /* Single-page stack for the standalone static-ELF bring-up path (just above the
  * program segments at DYN_MAIN_BASE). */

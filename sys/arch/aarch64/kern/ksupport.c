@@ -25,6 +25,7 @@
 #include "bringup.h"
 #include <sys/types.h>
 #include <ubixos/sched.h>
+#include <aarch64/pcpu.h> /* curcpu()->irq_depth — no yield inside an interrupt handler */
 #include <ubixos/spinlock.h>
 #include <ubixos/vitals.h>
 #include <ubixos/callout.h>
@@ -86,7 +87,32 @@ void spinLockInit(spinLock_t lock)
  */
 
 /**
+ * Report whether this CPU is inside an interrupt handler (before its EOI).
+ *
+ * Not the same as PSTATE.I: syscalls also run with IRQs masked, and they may
+ * contend for mutex-style locks held across a sleep (vfs_io_lock).  Before the
+ * per-CPU block is installed (TPIDR_EL1 == 0) there are no interrupts yet.
+ */
+static int in_interrupt(void)
+{
+	u_int64_t base;
+
+	__asm__ __volatile__("mrs %0, tpidr_el1" : "=r"(base));
+	return (base != 0 && curcpu()->irq_depth > 0);
+}
+
+/**
  * Acquire a spinlock (atomic test-and-set; yields while contended).
+ *
+ * Inside an interrupt handler it spins instead of yielding.  A yield there
+ * switches tasks before the handler's EOI (the PL011 receive IRQ wakes
+ * the console reader through sched_wakeup_chan, which takes schedulerSpinLock):
+ * the interrupt stays active on this CPU's GIC, masking its timer tick and the
+ * reschedule IPI, and if the interrupted task was going to sleep the CPU goes
+ * deaf for good (idle in wfi with ready work queued).  The locks handlers take
+ * (schedulerSpinLock via sched_wakeup_chan) are held briefly, never across a
+ * sleep, and with IRQs masked, so the holder is on another CPU and the spin
+ * ends.
  */
 void spinLock(spinLock_t lock)
 {
@@ -105,8 +131,16 @@ void spinLock(spinLock_t lock)
 		                     : "memory");
 		if (cur == 0)
 			return; /* was free and we claimed it */
-		while (lock->locked != 0)
-			sched_yield(); /* mutex-style: let the holder run */
+		if (in_interrupt())
+		{
+			while (lock->locked != 0)
+				__asm__ __volatile__("yield");
+		}
+		else
+		{
+			while (lock->locked != 0)
+				sched_yield(); /* mutex-style: let the holder run */
+		}
 	}
 }
 
