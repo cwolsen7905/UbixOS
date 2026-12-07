@@ -16,6 +16,8 @@
 #       staged by stage-image.sh).
 #
 # Output: ${LLVM_OBJTOP}/bin/{clang,lld,ld.lld,llvm-ar,llvm-ranlib,llvm-objcopy,llvm-nm}.
+# `install` copies them, stripped, plus clang's resource headers to ${DESTDIR}
+# (on the host, build/<arch>/usr, which bmake image puts on the image).
 
 ARCH ?= ${TARGET:Uaarch64}
 TARGET_ARCH ?= ${ARCH}
@@ -42,6 +44,8 @@ LLVM_CC      = ${_LLVM18}/clang
 LLVM_CXX     = ${_LLVM18}/clang++
 LLVM_BINDIR  = ${_LLVM18}
 LLVM_OBJTOP ?= ${SRCTOP}/build/${ARCH}/llvm-stage1
+# `install` stages here, as build.sh does: mkimage.sh copies build/<arch>/usr.
+DESTDIR     ?= ${SRCTOP}/build/${ARCH}/usr
 .else
 # ---- inside uBixOS ---------------------------------------------------------
 LLVM_SRCTOP ?= /usr/src/llvm
@@ -60,6 +64,8 @@ LLVM_CC      = clang
 LLVM_CXX     = clang --driver-mode=g++
 LLVM_BINDIR  = /usr/bin
 LLVM_OBJTOP ?= /usr/obj/${ARCH}/llvm-stage1
+# No default in-OS: replacing the running /usr/bin/clang is a deliberate step.
+DESTDIR     ?=
 .endif
 
 LLVM_AR     ?= ${LLVM_BINDIR}/llvm-ar
@@ -70,12 +76,12 @@ PRODUCTS = bin/clang bin/lld bin/llvm-ar bin/llvm-ranlib bin/llvm-objcopy bin/ll
 
 _VARS = ARCH LLVM_SRCTOP LLVM_RT LLVM_STUBLIBS TBLGEN_BIN TBLGEN_PRE UBIX_SRCTOP \
 	UBIX_OBJTOP LIBGCC_DIR LLVM_CC LLVM_CXX LLVM_BINDIR LLVM_OBJTOP LLVM_AR \
-	LLVM_RANLIB LLVM_GEN GENDIR
+	LLVM_RANLIB LLVM_GEN GENDIR DESTDIR
 
 .MAIN: all
 
 # Build from inside ${LLVM_OBJTOP}: Makefile.gen's targets are relative to it.
-all tblgens clean-objs: .PHONY
+all tblgens install clean-objs: .PHONY
 	@mkdir -p ${LLVM_OBJTOP}
 	@cd ${LLVM_OBJTOP} && ${MAKE} ${.MAKEFLAGS:M-n} -f ${.CURDIR}/Makefile.inner \
 	    ${_VARS:@v@${v}='${${v}}'@} ${.TARGET:S/^all$/products/}

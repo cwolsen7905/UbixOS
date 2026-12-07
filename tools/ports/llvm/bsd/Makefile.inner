@@ -16,6 +16,17 @@ products: bin/clang bin/lld bin/llvm-ar bin/llvm-ranlib bin/llvm-objcopy bin/llv
 	@cp -f bin/lld bin/ld.lld
 	@echo "llvm-stage1: built ${.ALLSRC} bin/ld.lld in ${LLVM_OBJTOP}"
 
+# Stripped, as build.sh stages them.  clang/lld/llvm-ar pick their personality
+# from argv[0], so ld.lld and llvm-ranlib are copies (the pool stages no
+# symlinks).  clang finds its headers at ../lib/clang/18/include.
+install: products
+	@if [ -z "${DESTDIR}" ]; then echo "install: set DESTDIR" >&2; exit 1; fi
+	@mkdir -p ${DESTDIR}/bin ${DESTDIR}/lib/clang/18/include
+.for _p in clang ld.lld llvm-ar llvm-ranlib llvm-objcopy llvm-nm
+	${LLVM_BINDIR}/llvm-objcopy --strip-all bin/${_p} ${DESTDIR}/bin/${_p}
+.endfor
+	cp -R lib/clang/18/include/. ${DESTDIR}/lib/clang/18/include/
+
 tblgens: bin/llvm-min-tblgen bin/llvm-tblgen bin/clang-tblgen
 
 clean-objs:
