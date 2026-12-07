@@ -65,10 +65,12 @@ _CLANGXX ?= ${_LLVM18}/clang++
 _LLVMBIN ?= ${_LLVM18}/
 _LDPATH  ?= --ld-path=${_LLVM18}/ld.lld
 .else
-_CLANG   ?= clang
-# The in-OS LLVM ships clang only (no clang++ link: the root FS has no
-# symlinks), so select C++ mode with --driver-mode, as clang++ itself does.
-_CLANGXX ?= clang --driver-mode=g++
+# --no-default-config: /usr/bin/clang++.cfg (for users' c++) adds the installed
+# LLVM libc++ headers and libraries; the world uses its own (contrib/libcxx),
+# and must not pick up anything installed.
+_CLANG   ?= clang --no-default-config
+# Select C++ mode with --driver-mode, as clang++ itself does.
+_CLANGXX ?= clang --no-default-config --driver-mode=g++
 _LLVMBIN ?=
 _LDPATH  ?=
 .endif

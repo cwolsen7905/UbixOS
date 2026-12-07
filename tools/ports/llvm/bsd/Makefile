@@ -60,8 +60,11 @@ UBIX_SRCTOP ?= /usr/src
 # out as the host's build/${ARCH} is (stage-image.sh fills it).
 UBIX_OBJTOP ?= ${LLVM_RT}/ubix
 LIBGCC_DIR  ?= /lib
-LLVM_CC      = clang
-LLVM_CXX     = clang --driver-mode=g++
+# --no-default-config: /usr/bin/clang++.cfg points c++ at the *installed*
+# libc++; a recipe names its own headers and libraries, and the installed copy
+# shadows them (libc++'s #include_next <wchar.h> then never reaches musl's).
+LLVM_CC      = clang --no-default-config
+LLVM_CXX     = clang --no-default-config --driver-mode=g++
 LLVM_BINDIR  = /usr/bin
 LLVM_OBJTOP ?= /usr/obj/${ARCH}/llvm-stage1
 # No default in-OS: replacing the running /usr/bin/clang is a deliberate step.
