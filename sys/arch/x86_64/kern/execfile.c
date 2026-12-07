@@ -280,7 +280,7 @@ static int build_user_stack(
 	memset((void *)P2V(stack_base), 0, (size_t)DYN_STACK_PAGES * PAGE_SIZE);
 	for (i = 0; i < DYN_STACK_PAGES; i++)
 		x86_64_map_user_page_to(
-		    pml4, DYN_STACK_VA + (u64)i * PAGE_SIZE, (u64)(stack_base + (uintptr_t)i * PAGE_SIZE), 1);
+		    pml4, DYN_STACK_EAGER_VA + (u64)i * PAGE_SIZE, (u64)(stack_base + (uintptr_t)i * PAGE_SIZE), 1);
 
 	/* build_dyn_stack writes top-down from the topmost page; reserve the lower half
 	 * for runtime growth, the top half (128 KB) for the argv/env/auxv vector. */
@@ -630,6 +630,12 @@ static int x86_64_execve_elf(struct exec_args *ea)
 		__asm__ __volatile__("fninit; ldmxcsr %0" : : "m"(mxcsr));
 	}
 
+	/* The stack below its eager top pages grows on demand: an anonymous VMA the
+	 * fault path (vmm_demand_fault) fills one zeroed page at a time.  Without it
+	 * the stack is a fixed DYN_STACK_PAGES, which clang overflows.  Not fatal:
+	 * the program still runs, on the eager pages alone. */
+	if (vm_map_insert(&newmap, DYN_STACK_VA, DYN_STACK_EAGER_VA, VM_PROT_RW, VM_MAP_ANON) != 0)
+		kprintf("execve: %s: no memory for the stack growth area\n", namebuf);
 	/* Install the new image's demand-fault VMA tree (backing the lazy PT_LOAD pages),
 	 * releasing the old image's VMAs + their backing file fds.  Empty for an
 	 * eager-loaded (dr==1) image.  Done before the CR3 switch — vm_map_free only

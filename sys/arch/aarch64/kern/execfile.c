@@ -268,7 +268,7 @@ static char *read_elf_file(const char *path, int *out_size)
 /**
  * Build the SysV initial stack for a dynamically-linked program in @phys_page
  * (the identity-mapped kernel pointer to the stack frame, which is mapped at
- * DYN_STACK_VA in the user space).  Lays down argv[0], a 16-byte AT_RANDOM block,
+ * DYN_STACK_EAGER_VA, the top of the user stack region).  Lays down argv[0], a 16-byte AT_RANDOM block,
  * then the argc / argv / envp / auxv vector musl's __libc_start_main + the
  * dynamic linker consume.  All in-stack pointers use the user VA.
  *
@@ -410,8 +410,10 @@ static int build_user_stack(u_int64_t *l1,
 	 * physical run); pmap_map_user_page maps the PHYSICAL frames to the user VA. */
 	memset((void *)(uintptr_t)AARCH64_VIRT_OF(stack_base), 0, (size_t)DYN_STACK_PAGES * PAGE_SIZE);
 	for (i = 0; i < DYN_STACK_PAGES; i++)
-		pmap_map_user_page(
-		    l1, DYN_STACK_VA + (u_int64_t)i * PAGE_SIZE, (u_int64_t)(stack_base + (uintptr_t)i * PAGE_SIZE), 0);
+		pmap_map_user_page(l1,
+		                   DYN_STACK_EAGER_VA + (u_int64_t)i * PAGE_SIZE,
+		                   (u_int64_t)(stack_base + (uintptr_t)i * PAGE_SIZE),
+		                   0);
 
 	/* build_dyn_stack writes top-down from the topmost page (kernel access via the
 	 * physmap).  Reserve the lower half for runtime growth; the argv/env/auxv
@@ -801,6 +803,12 @@ static int aarch64_exec_replace_elf(struct exec_args *ea)
 	_current->md.md_usp = usp;
 	_current->md.md_mmap_next = 0; /* fresh mmap/brk regions for the new image */
 	_current->md.md_brk = 0;
+	/* The stack below its eager top pages grows on demand: an anonymous VMA the
+	 * fault path (vmm_demand_fault) fills one zeroed page at a time.  Without it
+	 * the stack is a fixed DYN_STACK_PAGES, which clang overflows.  Not fatal:
+	 * the program still runs, on the eager pages alone. */
+	if (vm_map_insert(&newmap, DYN_STACK_VA, DYN_STACK_EAGER_VA, VM_PROT_RW, VM_MAP_ANON) != 0)
+		kprintf("execve: %s: no memory for the stack growth area\n", path);
 	/* Install the new image's VMA tree (demand-fault backing), releasing the old
 	 * image's VMAs + their backing file fds.  Empty for an eager-loaded image. */
 	vm_map_free(&_current->vm_map);
