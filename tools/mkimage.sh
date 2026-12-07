@@ -286,6 +286,14 @@ if [ -f "${STAGE}/usr/bin/clang" ]; then
 		rm -f "${STAGE}/usr/bin/${_alias}"
 		ln -s clang "${STAGE}/usr/bin/${_alias}"
 	done
+	# The toolchain is Apache-2.0 WITH LLVM-exception: ship its license with it.
+	_llvm_lic=build/ports/llvm-18.1.8/LICENSE.TXT
+	if [ -f "${_llvm_lic}" ]; then
+		mkdir -p "${STAGE}/usr/share/licenses/llvm"
+		cp "${_llvm_lic}" "${STAGE}/usr/share/licenses/llvm/LICENSE.TXT"
+	else
+		echo "mkimage: warning: ${_llvm_lic} missing — image ships clang without its license" >&2
+	fi
 	cat > "${STAGE}/usr/bin/clang++.cfg" <<'EOF'
 -stdlib=libc++
 -nostdinc++

@@ -54,8 +54,20 @@ rm -rf "${STAGE}"
 mkdir -p "${STAGE}/src" "${STAGE}/rt/lib" "${STAGE}/rt/stub" "${STAGE}/rt/include" \
 	"${STAGE}/rt/ubix/lib" "${STAGE}/rt/ubix/obj/musl/lib" "${STAGE}/rt/ubix/obj/musl/obj"
 (cd "${WRKSRC}" && rsync -a --files-from="${LIST}" ./ "${STAGE}/src/")
+# Apache-2.0 WITH LLVM-exception: redistributing the source (and the binaries
+# built from it) must carry the license.  srcfiles.txt only lists what the build
+# reads, so add each staged subproject's LICENSE.TXT, plus the top-level one.
+cp "${WRKSRC}/LICENSE.TXT" "${STAGE}/src/LICENSE.TXT"
+for _p in llvm clang lld libcxx libcxxabi libunwind cmake third-party; do
+	[ -f "${WRKSRC}/${_p}/LICENSE.TXT" ] && [ -d "${STAGE}/src/${_p}" ] &&
+		cp "${WRKSRC}/${_p}/LICENSE.TXT" "${STAGE}/src/${_p}/LICENSE.TXT"
+done
 
 cp -R "${RTBLD}/include/c++" "${STAGE}/rt/include/"
+mkdir -p "${STAGE}/rt/licenses"
+for _p in libcxx libcxxabi libunwind; do
+	cp "${WRKSRC}/${_p}/LICENSE.TXT" "${STAGE}/rt/licenses/${_p}.LICENSE.TXT"
+done
 cp "${RTBLD}"/lib/libc++.a "${RTBLD}"/lib/libc++abi.a "${RTBLD}"/lib/libunwind.a "${STAGE}/rt/lib/"
 cp "${WRKSRC}"/musl-stublibs/*.a "${STAGE}/rt/stub/"
 _musl=${SRCTOP}/build/${ARCH}/obj/musl
