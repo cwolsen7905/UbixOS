@@ -81,6 +81,7 @@ cmake -G Ninja -S "${WRKSRC}/llvm" -B "${CROSSBLD}" \
 #    the Makefile gives the variables their host or in-OS values.
 GCCLIB=$(ls -d /opt/homebrew/opt/${TARGET}-elf-gcc/lib/gcc/${TARGET}-elf/* | head -1)
 python3 "${BSD}/ninja2bmake.py" --build "${CROSSBLD}" --out "${BSD}/${TARGET}" \
+	--bootstrap-tool llvm-tblgen:llvm-min-tblgen:bin/llvm-tblgen \
 	--pre-subst TBLGEN_PRE="${HOSTBLD}/bin" \
 	--subst TBLGEN_BIN="${HOSTBLD}/bin" \
 	--subst LLVM_RT="${RTBLD}" \

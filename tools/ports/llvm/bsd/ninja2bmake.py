@@ -221,6 +221,32 @@ def closure(targets, by_out):
     return order
 
 
+def use_bootstrap_tool(spec, by_out):
+    """Make the steps a tool depends on run its bootstrap twin instead.
+
+    spec is TOOL:MINTOOL:TARGET (llvm-tblgen:llvm-min-tblgen:bin/llvm-tblgen).
+    A cross configure runs every TableGen step with the host's full tool, so
+    the steps that build TARGET's own prerequisites (GenVT.inc, Attributes.inc,
+    the Intrinsics headers) name TOOL too.  Built in-OS that is a cycle: TARGET
+    needs those files and they need TARGET.  LLVM's native build uses MINTOOL
+    for them; do the same.  Returns the number of steps rewritten.
+    """
+    tool, mintool, target = spec.split(":")
+    pat = re.compile(r"(/bin/)" + re.escape(tool) + r"(?=\s|$)")
+    n = 0
+    for edge in closure([target], by_out):
+        if edge.rule != "CUSTOM_COMMAND" or edge.outs[0] == target:
+            continue
+        cmd = edge.vars.get("COMMAND", "")
+        if not pat.search(cmd):
+            continue
+        edge.vars["COMMAND"] = pat.sub(r"\1" + mintool, cmd)
+        edge.ins = [pat.sub(r"\1" + mintool, x) for x in edge.ins]
+        edge.implicit = [pat.sub(r"\1" + mintool, x) for x in edge.implicit]
+        n += 1
+    return n
+
+
 def resolve_phony(paths, by_out, memo):
     """Replace phony outputs with the real files they stand for (deduplicated)."""
     res, seen = [], set()
@@ -478,6 +504,7 @@ def main():
     ap.add_argument("--subst", action="append", default=[], help="VAR=PATH")
     ap.add_argument("--pre-subst", action="append", default=[], help="VAR=PATH, prerequisites only")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--bootstrap-tool", action="append", default=[], help="TOOL:MINTOOL:TARGET")
     ap.add_argument("targets", nargs="+")
     a = ap.parse_args()
     build = os.path.abspath(a.build)
@@ -489,6 +516,8 @@ def main():
     missing = [t for t in a.targets if t not in by_out]
     if missing:
         sys.exit("ninja2bmake: unknown targets: " + " ".join(missing))
+    for spec in a.bootstrap_tool:
+        print("ninja2bmake: %s: %d steps use the bootstrap tool" % (spec, use_bootstrap_tool(spec, by_out)))
     order = closure(a.targets, by_out)
     pairs = [tuple(s.split("=", 1)) for s in a.subst]
     pairs.append(("LLVM_OBJTOP", build))

@@ -7168,89 +7168,89 @@ include/llvm/TargetParser/RISCVTargetParserDef.inc: ${TBLGEN_PRE}/llvm-tblgen ${
 	@echo "  GEN     Building RISCVTargetParserDef.inc..."
 	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-riscv-target-def -I ${LLVM_SRCTOP}/llvm/lib/Target/RISCV/ -I ${LLVM_SRCTOP}/llvm/include/llvm/TargetParser -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/lib/Target/RISCV/RISCV.td -o include/llvm/TargetParser/RISCVTargetParserDef.inc -d include/llvm/TargetParser/RISCVTargetParserDef.inc.d
 
-include/llvm/IR/Attributes.inc: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Attributes.td
+include/llvm/IR/Attributes.inc: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Attributes.td
 	@echo "  GEN     Building Attributes.inc..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-attrs -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Attributes.td -o include/llvm/IR/Attributes.inc -d include/llvm/IR/Attributes.inc.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-attrs -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Attributes.td -o include/llvm/IR/Attributes.inc -d include/llvm/IR/Attributes.inc.d
 
-include/llvm/IR/IntrinsicImpl.inc: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicImpl.inc: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicImpl.inc..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-impl -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicImpl.inc -d include/llvm/IR/IntrinsicImpl.inc.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-impl -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicImpl.inc -d include/llvm/IR/IntrinsicImpl.inc.d
 
-include/llvm/IR/IntrinsicEnums.inc: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicEnums.inc: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicEnums.inc..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicEnums.inc -d include/llvm/IR/IntrinsicEnums.inc.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicEnums.inc -d include/llvm/IR/IntrinsicEnums.inc.d
 
-include/llvm/IR/IntrinsicsAArch64.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsAArch64.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsAArch64.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=aarch64 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsAArch64.h -d include/llvm/IR/IntrinsicsAArch64.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=aarch64 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsAArch64.h -d include/llvm/IR/IntrinsicsAArch64.h.d
 
-include/llvm/IR/IntrinsicsAMDGPU.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsAMDGPU.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsAMDGPU.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=amdgcn -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsAMDGPU.h -d include/llvm/IR/IntrinsicsAMDGPU.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=amdgcn -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsAMDGPU.h -d include/llvm/IR/IntrinsicsAMDGPU.h.d
 
-include/llvm/IR/IntrinsicsARM.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsARM.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsARM.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=arm -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsARM.h -d include/llvm/IR/IntrinsicsARM.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=arm -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsARM.h -d include/llvm/IR/IntrinsicsARM.h.d
 
-include/llvm/IR/IntrinsicsBPF.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsBPF.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsBPF.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=bpf -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsBPF.h -d include/llvm/IR/IntrinsicsBPF.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=bpf -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsBPF.h -d include/llvm/IR/IntrinsicsBPF.h.d
 
-include/llvm/IR/IntrinsicsDirectX.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsDirectX.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsDirectX.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=dx -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsDirectX.h -d include/llvm/IR/IntrinsicsDirectX.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=dx -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsDirectX.h -d include/llvm/IR/IntrinsicsDirectX.h.d
 
-include/llvm/IR/IntrinsicsHexagon.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsHexagon.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsHexagon.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=hexagon -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsHexagon.h -d include/llvm/IR/IntrinsicsHexagon.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=hexagon -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsHexagon.h -d include/llvm/IR/IntrinsicsHexagon.h.d
 
-include/llvm/IR/IntrinsicsLoongArch.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsLoongArch.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsLoongArch.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=loongarch -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsLoongArch.h -d include/llvm/IR/IntrinsicsLoongArch.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=loongarch -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsLoongArch.h -d include/llvm/IR/IntrinsicsLoongArch.h.d
 
-include/llvm/IR/IntrinsicsMips.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsMips.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsMips.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=mips -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsMips.h -d include/llvm/IR/IntrinsicsMips.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=mips -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsMips.h -d include/llvm/IR/IntrinsicsMips.h.d
 
-include/llvm/IR/IntrinsicsNVPTX.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsNVPTX.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsNVPTX.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=nvvm -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsNVPTX.h -d include/llvm/IR/IntrinsicsNVPTX.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=nvvm -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsNVPTX.h -d include/llvm/IR/IntrinsicsNVPTX.h.d
 
-include/llvm/IR/IntrinsicsPowerPC.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsPowerPC.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsPowerPC.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=ppc -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsPowerPC.h -d include/llvm/IR/IntrinsicsPowerPC.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=ppc -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsPowerPC.h -d include/llvm/IR/IntrinsicsPowerPC.h.d
 
-include/llvm/IR/IntrinsicsR600.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsR600.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsR600.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=r600 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsR600.h -d include/llvm/IR/IntrinsicsR600.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=r600 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsR600.h -d include/llvm/IR/IntrinsicsR600.h.d
 
-include/llvm/IR/IntrinsicsRISCV.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsRISCV.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsRISCV.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=riscv -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsRISCV.h -d include/llvm/IR/IntrinsicsRISCV.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=riscv -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsRISCV.h -d include/llvm/IR/IntrinsicsRISCV.h.d
 
-include/llvm/IR/IntrinsicsSPIRV.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsSPIRV.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsSPIRV.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=spv -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsSPIRV.h -d include/llvm/IR/IntrinsicsSPIRV.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=spv -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsSPIRV.h -d include/llvm/IR/IntrinsicsSPIRV.h.d
 
-include/llvm/IR/IntrinsicsS390.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsS390.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsS390.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=s390 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsS390.h -d include/llvm/IR/IntrinsicsS390.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=s390 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsS390.h -d include/llvm/IR/IntrinsicsS390.h.d
 
-include/llvm/IR/IntrinsicsWebAssembly.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsWebAssembly.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsWebAssembly.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=wasm -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsWebAssembly.h -d include/llvm/IR/IntrinsicsWebAssembly.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=wasm -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsWebAssembly.h -d include/llvm/IR/IntrinsicsWebAssembly.h.d
 
-include/llvm/IR/IntrinsicsX86.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsX86.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsX86.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=x86 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsX86.h -d include/llvm/IR/IntrinsicsX86.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=x86 -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsX86.h -d include/llvm/IR/IntrinsicsX86.h.d
 
-include/llvm/IR/IntrinsicsXCore.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsXCore.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsXCore.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=xcore -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsXCore.h -d include/llvm/IR/IntrinsicsXCore.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=xcore -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsXCore.h -d include/llvm/IR/IntrinsicsXCore.h.d
 
-include/llvm/IR/IntrinsicsVE.h: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
+include/llvm/IR/IntrinsicsVE.h: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td
 	@echo "  GEN     Building IntrinsicsVE.h..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-intrinsic-enums -intrinsic-prefix=ve -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsVE.h -d include/llvm/IR/IntrinsicsVE.h.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-intrinsic-enums -intrinsic-prefix=ve -I ${LLVM_SRCTOP}/llvm/include/llvm/IR -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/IR/Intrinsics.td -o include/llvm/IR/IntrinsicsVE.h -d include/llvm/IR/IntrinsicsVE.h.d
 
 lib/Target/AArch64/AArch64GenAsmMatcher.inc: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/lib/Target/AArch64/AArch64.td .stamp/include_llvm_IR_intrinsics_gen
 	@echo "  GEN     Building AArch64GenAsmMatcher.inc..."
@@ -7332,9 +7332,9 @@ lib/Target/AArch64/AArch64GenExegesis.inc: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCT
 	@echo "  GEN     Building AArch64GenExegesis.inc..."
 	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-exegesis -I ${LLVM_SRCTOP}/llvm/lib/Target/AArch64 -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include -I ${LLVM_SRCTOP}/llvm/lib/Target ${LLVM_SRCTOP}/llvm/lib/Target/AArch64/AArch64.td -o lib/Target/AArch64/AArch64GenExegesis.inc -d lib/Target/AArch64/AArch64GenExegesis.inc.d
 
-include/llvm/CodeGen/GenVT.inc: ${TBLGEN_PRE}/llvm-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/CodeGen/ValueTypes.td
+include/llvm/CodeGen/GenVT.inc: ${TBLGEN_PRE}/llvm-min-tblgen ${LLVM_SRCTOP}/llvm/include/llvm/CodeGen/ValueTypes.td
 	@echo "  GEN     Building GenVT.inc..."
-	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-tblgen -gen-vt -I ${LLVM_SRCTOP}/llvm/include/llvm/CodeGen -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/CodeGen/ValueTypes.td -o include/llvm/CodeGen/GenVT.inc -d include/llvm/CodeGen/GenVT.inc.d
+	@cd ${LLVM_OBJTOP} && ${TBLGEN_BIN}/llvm-min-tblgen -gen-vt -I ${LLVM_SRCTOP}/llvm/include/llvm/CodeGen -I${LLVM_OBJTOP}/include -I${LLVM_SRCTOP}/llvm/include ${LLVM_SRCTOP}/llvm/include/llvm/CodeGen/ValueTypes.td -o include/llvm/CodeGen/GenVT.inc -d include/llvm/CodeGen/GenVT.inc.d
 
 include/llvm/Support/VCSRevision.h:
 	@cp -f ${LLVM_GEN}/include/llvm/Support/VCSRevision.h ${.TARGET}
