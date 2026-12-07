@@ -22,6 +22,7 @@ find "${OBJ}" -name '*.d' -type f -print0 |
 	sed -n "s#^${WRKSRC}/##p" |
 	sed 's#:$##' |
 	grep -v -e '^$' -e '^build-' |
+	python3 -c 'import os, sys; [print(os.path.normpath(l.strip())) for l in sys.stdin]' |
 	sort -u > "${BSD}/${ARCH}/srcfiles.txt"
 # Every listed path must exist (a stray depfile entry would break rsync).
 missing=0

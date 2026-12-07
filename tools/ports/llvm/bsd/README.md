@@ -36,7 +36,7 @@ an in-OS run that takes hours.
 
 ```sh
 # host
-POOL_SIZE_MB=12300 POOL_FS_MB=12288 bmake image
+POOL_SIZE_MB=6150 POOL_FS_MB=6144 bmake image
 bmake stage-src
 sh tools/ports/llvm/bsd/stage-image.sh ubixos-arm.img aarch64
 # uBixOS

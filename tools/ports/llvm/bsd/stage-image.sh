@@ -16,8 +16,8 @@
 #                        crt1.o/crti.o/crtn.o, libc.a and generated headers, laid
 #                        out as the host's build/<arch> is.
 #
-# The pool must have room for the source and the objects: build the image with
-# POOL_SIZE_MB=12300 POOL_FS_MB=12288 (see README.md).
+# The pool must have room for the source and the objects (~130 MB source, ~1.1 GB objects): build the image with
+# POOL_SIZE_MB=6150 POOL_FS_MB=6144 (see README.md).
 #
 # Like stage-src.sh, ubfs cpr is not crash-atomic: let it finish.
 set -e
