@@ -44,6 +44,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whatever length userland passed. `sendmsg` with a destination address gave
   lwIP an unaligned buffer, which its alignment check rejects; it now uses
   aligned storage like `sendto`, `connect` and `bind`.
+- **Syscall results were truncated to 32 bits** on both 64-bit arches.
+  `td_retval` was an `int`, so `lseek` to any offset from 2 GiB to 4 GiB
+  returned a negative number that libc read as an error. It is now
+  `register_t`; `lseek` with a bad `whence` gives EINVAL instead of EPERM.
+- **`mkdir` ignored its mode**: every directory came out 0755. It now applies
+  `mode & ~umask` (UbixFS; FAT stores no mode) and copies the path in from
+  userland instead of reading the user pointer directly.
+- **`open(dir, O_RDONLY)` without `O_DIRECTORY`** gave a descriptor that
+  `getdents` could not read, so `nftw`/`fdopendir` callers saw empty
+  directories (`chmod -R` never descended). It now returns a directory
+  descriptor. errnotest checks all three.
 
 ## [3.1.0] - 2026-10-15
 

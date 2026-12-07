@@ -44,6 +44,7 @@
 #include <sys/errno.h>
 #include <sys/descrip.h>
 #include <sys/pipe.h>
+#include <ubixos/uaccess.h>
 /* fat_filelib.h removed — FAT now uses native driver via vfsClose */
 
 static struct spinLock fdTable_lock = SPIN_LOCK_INITIALIZER;
@@ -478,18 +479,50 @@ static int vfs_dir_has_entries(kDIR_t *dir)
 	return (found);
 }
 
+/**
+ * mkdir(path, mode): create a directory with permission bits mode & ~umask.
+ *
+ * The filesystem creates it with its default mode; the requested bits are
+ * then applied through vfs_fchmod, as open(O_CREAT) does.  FAT stores no
+ * mode, so there the mode is ignored.
+ *
+ * @return 0, or EFAULT / ENAMETOOLONG / ENOMEM / EEXIST / EIO (td_retval -errno).
+ */
 int sys_mkdir(struct thread *td, struct sys_mkdir_args *args)
 {
-	if (args->path == 0x0)
+	fileDescriptor_t *fd;
+	char *kpath;
+	int r;
+
+	kpath = (char *)kmalloc(1024);
+	if (kpath == NULL)
 	{
-		td->td_retval[0] = -EFAULT;
-		return (EFAULT);
+		td->td_retval[0] = -ENOMEM;
+		return (ENOMEM);
+	}
+	r = copyinstr(args->path, kpath, 1024);
+	if (r < 0)
+	{
+		kfree(kpath);
+		r = (r == -EFAULT) ? EFAULT : ENAMETOOLONG;
+		td->td_retval[0] = -r;
+		return (r);
 	}
 	/* sysMkDir returns 0 on success, -EEXIST when the path already names
 	 * a directory, -EIO on filesystem failure.  busybox's mkdir -p relies
 	 * on EEXIST being distinguishable so it can walk through interior
 	 * components that already exist. */
-	int r = sysMkDir(args->path);
+	r = sysMkDir(kpath);
+	if (r == 0)
+	{
+		fd = fopen(kpath, "r");
+		if (fd != NULL)
+		{
+			vfs_fchmod(fd, (int)((u_int)args->mode & ~(u_int)_current->cmask & 07777u));
+			fclose(fd);
+		}
+	}
+	kfree(kpath);
 	td->td_retval[0] = r;
 	return (r == 0 ? 0 : -r);
 }
@@ -595,16 +628,18 @@ int sys_lseek(struct thread *td, struct sys_lseek_args *args)
 			break;
 		default:
 			kprintf("lseek: unknown whence %d\n", args->whence);
-			td->td_retval[0] = -1;
+			td->td_retval[0] = -EINVAL;
 			return (-1);
 	}
 
 	if (fd->offset < 0)
 		fd->offset = 0;
 
+	/* LP64: the whole offset goes back in one register.  The old i386 split
+	 * into two int32 halves made any offset from 2 GiB to 4 GiB arrive as a
+	 * negative value, which libc reads as -errno. */
 	newpos = fd->offset;
-	td->td_retval[0] = (int32_t)(newpos & 0xFFFFFFFF);
-	td->td_retval[1] = (int32_t)(newpos >> 32);
+	td->td_retval[0] = (register_t)newpos;
 	return (0);
 }
 

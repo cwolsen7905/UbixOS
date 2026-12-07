@@ -889,7 +889,7 @@ int sys_sigreturn(struct thread *td, struct sys_sigreturn_args *args)
 	memcpy(&td->sigmask, &scp->sc_mask, sizeof(sigset_t));
 
 	/* x0 (tf_x[0]) carries the resumed user return value, restored above. */
-	td->td_retval[0] = (int)frame->tf_x[0];
+	td->td_retval[0] = (register_t)frame->tf_x[0];
 	return (0);
 }
 
@@ -1001,7 +1001,7 @@ int sys_sigreturn(struct thread *td, struct sys_sigreturn_args *args)
 
 	memcpy(&td->sigmask, &scp->sc_mask, sizeof(sigset_t));
 
-	td->td_retval[0] = (int)frame->tf_rax;
+	td->td_retval[0] = (register_t)frame->tf_rax;
 	return (0);
 }
 

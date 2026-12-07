@@ -18,6 +18,7 @@
  *
  * Run: errnotest
  */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -50,6 +51,7 @@ static int case_enotempty(void);
 static int case_eafnosupport(void);
 static int case_enotsock(void);
 static int case_econnrefused(void);
+static int case_lseek_whence(void);
 
 static const struct errno_case g_cases[] = {
     {"read(-1)", EBADF, "EBADF", 0, case_ebadf},
@@ -62,6 +64,7 @@ static const struct errno_case g_cases[] = {
     {"socket(AF_UNIX)", EAFNOSUPPORT, "EAFNOSUPPORT", 0, case_eafnosupport},
     {"send(regular file)", ENOTSOCK, "ENOTSOCK", 0, case_enotsock},
     {"connect(127.0.0.1:1)", ECONNREFUSED, "ECONNREFUSED", 0, case_econnrefused},
+    {"lseek(bad whence)", EINVAL, "EINVAL", 0, case_lseek_whence},
 };
 
 static char g_longpath[PATH_MAX + 64];
@@ -180,6 +183,129 @@ static int case_econnrefused(void)
 	return (r);
 }
 
+/** lseek(2) with an invalid whence: EINVAL. */
+static int case_lseek_whence(void)
+{
+	int fd, r;
+
+	fd = open("/etc/passwd", O_RDONLY);
+	r = (int)lseek(fd, 0, 99);
+	close(fd);
+	return (r);
+}
+
+/**
+ * lseek(2) past 2 GiB must return the offset itself.  The kernel used to
+ * return it as two int32 halves, so 3 GiB arrived negative and read as an
+ * error.  Not an errno case: reported on its own line.
+ *
+ * @return 0 when the offset came back intact, 1 otherwise.
+ */
+static int check_lseek_large(void)
+{
+	const off_t want = (off_t)3 << 30;
+	off_t got;
+	int fd;
+
+	fd = open("/etc/passwd", O_RDONLY);
+	got = lseek(fd, want, SEEK_SET);
+	close(fd);
+	if (got == want)
+	{
+		printf("errnotest: PASS  lseek(3 GiB) -> 3221225472\n");
+		return (0);
+	}
+	printf("errnotest: FAIL  lseek(3 GiB) -> want 3221225472, got %lld (errno %d)\n", (long long)got, errno);
+	return (1);
+}
+
+/**
+ * mkdir(2) must apply its mode (masked by the umask).  The kernel used to
+ * ignore it, so every directory came out 0755.  Reported on its own line.
+ *
+ * @return 0 when the directory got mode 0700, 1 otherwise.
+ */
+static int check_mkdir_mode(void)
+{
+	static const char dir[] = "/tmp/errnotest.m";
+	struct stat st;
+	mode_t old;
+	int ok;
+
+	memset(&st, 0, sizeof(st));
+	rmdir(dir);
+	old = umask(022);
+	ok = mkdir(dir, 0700) == 0 && stat(dir, &st) == 0 && (st.st_mode & 07777) == 0700;
+	umask(old);
+	if (ok)
+		printf("errnotest: PASS  mkdir(0700) -> 0700\n");
+	else
+		printf("errnotest: FAIL  mkdir(0700) -> got %04o (errno %d)\n", (unsigned)(st.st_mode & 07777), errno);
+	rmdir(dir);
+	return (ok ? 0 : 1);
+}
+
+/**
+ * open(dir, O_RDONLY) without O_DIRECTORY must give a descriptor fdopendir can
+ * read (nftw and fts open directories this way).  It used to return a file
+ * descriptor that listed nothing, so chmod -R never descended.
+ *
+ * @return 0 when /etc lists at least one entry, 1 otherwise.
+ */
+static int check_open_dir(void)
+{
+	struct dirent *de;
+	DIR *d;
+	int fd, n = 0;
+
+	fd = open("/etc", O_RDONLY);
+	d = fd >= 0 ? fdopendir(fd) : NULL;
+	if (d != NULL)
+	{
+		while ((de = readdir(d)) != NULL)
+			if (strcmp(de->d_name, ".") != 0 && strcmp(de->d_name, "..") != 0)
+				n++;
+		closedir(d);
+	}
+	else if (fd >= 0)
+	{
+		close(fd);
+	}
+	if (n > 0)
+	{
+		printf("errnotest: PASS  open(/etc, O_RDONLY) + readdir -> %d entries\n", n);
+		return (0);
+	}
+	printf("errnotest: FAIL  open(/etc, O_RDONLY) + readdir -> no entries (fd %d, errno %d)\n", fd, errno);
+	return (1);
+}
+
+/**
+ * access(2) on an existing directory must succeed, by absolute and by
+ * relative path (busybox rm -r asks "descend into directory?" when
+ * access(dir, W_OK) fails on a terminal).
+ *
+ * @return 0 when all three probes succeed, 1 otherwise.
+ */
+static int check_access_dir(void)
+{
+	int a, b, c;
+
+	mkdir("/tmp/errnotest.a", 0755);
+	a = access("/tmp/errnotest.a", W_OK);
+	b = chdir("/tmp") == 0 ? access("errnotest.a", W_OK) : -2;
+	c = access("errnotest.a", F_OK);
+	chdir("/");
+	rmdir("/tmp/errnotest.a");
+	if (a == 0 && b == 0 && c == 0)
+	{
+		printf("errnotest: PASS  access(dir, W_OK) abs+rel -> 0\n");
+		return (0);
+	}
+	printf("errnotest: FAIL  access(dir) abs W_OK=%d rel W_OK=%d rel F_OK=%d (errno %d)\n", a, b, c, errno);
+	return (1);
+}
+
 /**
  * Run every case and print one line per case plus a PASS/FAIL summary.
  *
@@ -215,6 +341,10 @@ int main(void)
 				fails++;
 		}
 	}
+	fails += check_lseek_large();
+	fails += check_mkdir_mode();
+	fails += check_open_dir();
+	fails += check_access_dir();
 	if (fails == 0)
 		printf("errnotest: PASS\n");
 	else

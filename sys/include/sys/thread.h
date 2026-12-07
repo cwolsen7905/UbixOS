@@ -47,9 +47,9 @@ struct fdtable
 
 struct thread
 {
-	int td_retval[2];
-	void **o_files;         /* td_fdt->files */
-	struct fdtable *td_fdt; /* NULL after endTask released it */
+	register_t td_retval[2]; /* syscall result: register width on LP64 (was int: truncated) */
+	void **o_files;          /* td_fdt->files */
+	struct fdtable *td_fdt;  /* NULL after endTask released it */
 	u_long vm_daddr;
 	u_long vm_dsize;
 	u_long vm_taddr;

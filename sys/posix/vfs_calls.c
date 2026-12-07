@@ -122,6 +122,10 @@ static int pipe_readable(void *arg)
 
 #define FD_TYPE_DIR 4
 
+/* File-type bits of an inode mode (the kernel has no <sys/stat.h>). */
+#define VFS_S_IFMT 0170000
+#define VFS_S_IFDIR 0040000
+
 int sys_open(struct thread *td, struct sys_open_args *args)
 {
 	return (kern_openat(td, AT_FDCWD, args->path, args->flags, args->mode));
@@ -1219,6 +1223,25 @@ int kern_openat(struct thread *thr, int afd, char *path, int flags, int mode)
 	else
 	{
 		nfp->fd = fopen(path, "r");
+		/* POSIX lets open(dir, O_RDONLY) succeed without O_DIRECTORY, and nftw,
+		 * fts and fdopendir callers rely on it.  FAT's fopen refuses a
+		 * directory; UbixFS's opens it as a file that getdents cannot read.
+		 * Either way, hand back a directory descriptor as O_DIRECTORY does. */
+		if (nfp->fd == 0x0 || ((u_int)nfp->fd->inode.u.ufs2_i.di_mode & VFS_S_IFMT) == VFS_S_IFDIR)
+		{
+			kDIR_t *kdir = vfs_opendir(path);
+
+			if (kdir != NULL)
+			{
+				if (nfp->fd != 0x0)
+					fclose(nfp->fd);
+				nfp->fd_type = FD_TYPE_DIR;
+				nfp->data = kdir;
+				nfp->fd = NULL;
+				thr->td_retval[0] = fd;
+				return (0);
+			}
+		}
 	}
 
 	if (nfp->fd == 0x0)
