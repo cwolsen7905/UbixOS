@@ -38,6 +38,7 @@ struct pcpu
 	u_int64_t user_rsp_scratch;   /* stash for the user RSP across syscall entry — offset 48 */
 	int32_t preempt_count; /* in-kernel preemption nesting; 0 == preemptible (in-kernel-preemption-plan.md) */
 	volatile u_int32_t resched_pending; /* a timer tick deferred a reschedule while preempt_count > 0 */
+	int32_t irq_depth; /* > 0 while this CPU runs an interrupt handler (before its EOI); spinLock must not yield */
 };
 
 _Static_assert(__builtin_offsetof(struct pcpu, self) == 8, "struct pcpu.self must be at offset 8 (pcpu.h curcpu asm)");

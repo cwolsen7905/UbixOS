@@ -15,6 +15,7 @@
 #include <ubixos/endtask.h>
 #include <ubixos/random.h>
 #include <ubixos/sched.h>
+#include <x86_64/pcpu.h> /* curcpu()->irq_depth — no yield inside an interrupt handler */
 #include <sys/shutdown.h>
 #include <sys/types.h>
 #include <sys/thread.h>  /* struct thread, O_FILES (getfd) */
@@ -101,19 +102,46 @@ void spinLockInit(spinLock_t lock)
 		lock->locked = 0;
 }
 
+/**
+ * Report whether this CPU is inside a hardware interrupt handler (before its EOI).
+ *
+ * Not the same as RFLAGS.IF: syscalls also run with interrupts off, and they
+ * may contend for mutex-style locks held across a sleep (vfs_io_lock).
+ */
+static int in_interrupt(void)
+{
+	return (curcpu()->irq_depth > 0);
+}
+
+/**
+ * Acquire a spinlock (atomic test-and-set; yields while contended).
+ *
+ * Mutex-style, as on aarch64: a holder may block (disk I/O, a yield) while
+ * holding the lock, so a contender must yield its CPU rather than spin —
+ * spinning could starve the holder off this very CPU forever (the kernel is
+ * not preemptive).  Short holds still see a brief pause-spin first.
+ *
+ * Inside an interrupt handler it only spins: a yield there would switch tasks
+ * before the handler's EOI, leaving that vector in service on
+ * this CPU's LAPIC and masking its timer and IPIs (the aarch64 lost-CPU hang).
+ * The locks handlers take (schedulerSpinLock via sched_wakeup_chan) are held
+ * briefly with interrupts off, so the holder is on another CPU and the spin
+ * ends.
+ */
 void spinLock(spinLock_t lock)
 {
 	if (lock == 0)
 		return;
-	/* Mutex-style, as on aarch64: a holder may block (disk I/O, a yield) while
-	 * holding the lock, so a contender must yield its CPU rather than spin —
-	 * spinning could starve the holder off this very CPU forever (the kernel is
-	 * not preemptive).  Short holds still see a brief pause-spin first. */
 	while (__sync_lock_test_and_set(&lock->locked, 1) != 0)
 	{
 		for (int i = 0; i < 64 && lock->locked != 0; i++)
 			__asm__ __volatile__("pause");
-		if (lock->locked != 0)
+		if (in_interrupt())
+		{
+			while (lock->locked != 0)
+				__asm__ __volatile__("pause");
+		}
+		else if (lock->locked != 0)
 			sched_yield();
 	}
 }
