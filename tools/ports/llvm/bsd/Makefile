@@ -86,6 +86,13 @@ all tblgens install clean-objs: .PHONY
 	@cd ${LLVM_OBJTOP} && ${MAKE} ${.MAKEFLAGS:M-n} -f ${.CURDIR}/Makefile.inner \
 	    ${_VARS:@v@${v}='${${v}}'@} ${.TARGET:S/^all$/products/}
 
+# Build the targets named in T (relative to LLVM_OBJTOP) and nothing else,
+# e.g. bmake one T=lib/Analysis/CMakeFiles/LLVMAnalysis.dir/ScalarEvolution.cpp.o
+one: .PHONY
+	@mkdir -p ${LLVM_OBJTOP}
+	@cd ${LLVM_OBJTOP} && ${MAKE} ${.MAKEFLAGS:M-n} -f ${.CURDIR}/Makefile.inner \
+	    ${_VARS:@v@${v}='${${v}}'@} ${T}
+
 show-config: .PHONY
 .for v in ${_VARS}
 	@echo "${v} = ${${v}}"

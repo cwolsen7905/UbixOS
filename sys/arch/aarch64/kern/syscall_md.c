@@ -31,6 +31,7 @@
 #include <ubixos/vitals.h> /* systemVitals->sysTicks (time source) */
 #include <string.h>
 #include <vmm/vmm_shmap.h> /* vmm_shmap_sync (msync) */
+#include <vmm/uregion.h>   /* vmm_uregion_munmap */
 
 #define ENOSYS_STUB(td)                                                                                                \
 	do                                                                                                             \
@@ -66,10 +67,20 @@ int sys_nanosleep(struct thread *td, void *uap)
 	OK_STUB(td);
 }
 
+/**
+ * munmap: write back MAP_SHARED file pages in the range, then unmap it and free
+ * its frames.  mmap here maps every page eagerly, so before this returned frames
+ * musl's allocator handed back through munmap stayed allocated until exit, and
+ * one clang -O3 compile (ScalarEvolution.cpp) ran the machine out of memory.
+ */
 int sys_munmap(struct thread *td, struct sys_munmap_args *uap)
 {
-	(void)uap; /* anon-mmap region is a bump allocator; reclaim is TODO */
-	OK_STUB(td);
+	int r;
+
+	vmm_shmap_unmap(_current->id, (uintptr_t)uap->addr, (size_t)uap->len);
+	r = vmm_uregion_munmap((u_int64_t *)(uintptr_t)_current->md.md_ttbr0, (uintptr_t)uap->addr, (size_t)uap->len);
+	td->td_retval[0] = r;
+	return (r < 0 ? -r : 0);
 }
 
 int sys_thread_exit_unmap(struct thread *td, struct sys_munmap_args *uap)

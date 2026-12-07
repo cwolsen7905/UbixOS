@@ -643,12 +643,19 @@ u_int64_t aarch64_syscall(u_int64_t number, u_int64_t *args)
 			/* fcntl(92) pre-case pruned (Phase 3) — falls through to the table. */
 
 		case SYS_MUNMAP:
-			/* Flush any MAP_SHARED writable file mapping that starts here back to
-			 * its file (ld.lld's mmap'd-output commit path).  The anonymous-mmap
-			 * region is still a bump allocator with no reclaim, so frames are not
-			 * freed — unmapping an anon range remains a harmless leak. */
+		{
+			/* Flush any MAP_SHARED writable file mapping in the range back to its
+			 * file (ld.lld's mmap'd-output commit path), then unmap the range and
+			 * free its frames.  mmap maps eagerly, so without the reclaim every
+			 * block musl's allocator returned stayed allocated until exit, and one
+			 * clang -O3 compile (ScalarEvolution.cpp) exhausted RAM. */
+			int r;
+
 			vmm_shmap_unmap(_current->id, (uintptr_t)args[0], (size_t)args[1]);
-			return 0;
+			r = vmm_uregion_munmap(
+			    (u_int64_t *)(uintptr_t)_current->md.md_ttbr0, (uintptr_t)args[0], (size_t)args[1]);
+			return (u_int64_t)(int64_t)r;
+		}
 
 		case SYS_NANOSLEEP:
 		{
