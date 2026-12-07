@@ -23,6 +23,12 @@ install: products
 	@mkdir -p ${DESTDIR}/include/c++ ${DESTDIR}/lib
 	cp -R include/c++/v1 ${DESTDIR}/include/c++/
 	cp -f ${LIBS} ${DESTDIR}/lib/
+	@# Empty archives for the -lm/-lrt/... that LLVM's links name: musl keeps
+	@# all of them inside libc.  (The clang recipe's LLVM_STUBLIBS.)
+	@mkdir -p ${DESTDIR}/stub
+.for _l in m rt dl pthread util execinfo
+	@rm -f ${DESTDIR}/stub/lib${_l}.a && ${LLVM_AR} rcs ${DESTDIR}/stub/lib${_l}.a
+.endfor
 
 clean-objs:
 	rm -rf lib include libcxx libcxxabi libunwind .stamp
