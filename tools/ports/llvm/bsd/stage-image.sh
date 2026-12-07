@@ -1,0 +1,75 @@
+#!/bin/sh
+# stage-image.sh: put what an in-OS clang build needs into an image's UbixFS pool.
+#
+# Run on the host after `bmake image` and `bmake stage-src` (which stages /usr/src,
+# including this recipe and its generated <arch>/ directory):
+#
+#   sh tools/ports/llvm/bsd/stage-image.sh [image] [arch]
+#
+# It stages:
+#   /usr/src/llvm        the LLVM source files the recipe reads, listed in
+#                        <arch>/srcfiles.txt (taken from the depfiles of a host
+#                        check build, so it is exact: ~1/10 of llvm-project);
+#   /usr/lib/llvm-rt     the full libc++/libc++abi/libunwind (headers + static
+#                        libs) that clang links against, empty libm/librt/...
+#                        stubs (musl folds them into libc), and ubix/: musl's
+#                        crt1.o/crti.o/crtn.o, libc.a and generated headers, laid
+#                        out as the host's build/<arch> is.
+#
+# The pool must have room for the source and the objects: build the image with
+# POOL_SIZE_MB=12300 POOL_FS_MB=12288 (see README.md).
+#
+# Like stage-src.sh, ubfs cpr is not crash-atomic: let it finish.
+set -e
+IMG=${1:-ubixos-arm.img}
+ARCH=${2:-aarch64}
+BSD=$(cd "$(dirname "$0")" && pwd)
+SRCTOP=$(cd "${BSD}/../../../.." && pwd)
+WRKSRC=${SRCTOP}/build/ports/llvm-18.1.8
+RTBLD=${WRKSRC}/build-rt-${ARCH}
+UBFS=${UBFS:-${SRCTOP}/tools/ubixfs/ubfs}
+LIST=${BSD}/${ARCH}/srcfiles.txt
+STAGE=${STAGE_DIR:-${SRCTOP}/build/${ARCH}/llvm-stage}
+
+[ -f "${IMG}" ] || { echo "stage-image: image not found: ${IMG}" >&2; exit 1; }
+[ -f "${LIST}" ] || { echo "stage-image: ${LIST} missing (run mksrclist.sh after a host check build)" >&2; exit 1; }
+[ -f "${RTBLD}/lib/libc++.a" ] || { echo "stage-image: no libc++ for ${ARCH} (run regen.sh)" >&2; exit 1; }
+[ -x "${UBFS}" ] || (cd "${SRCTOP}/tools/ubixfs" && bmake ubfs >/dev/null)
+
+POOL_OFF=$(python3 - "${IMG}" <<'PY'
+import sys, struct
+mbr = open(sys.argv[1], 'rb').read(512)
+for i in range(4):
+    e = mbr[446 + i * 16: 446 + (i + 1) * 16]
+    if e[4] == 0x9C:
+        print(struct.unpack('<I', e[8:12])[0] * 512)
+        break
+PY
+)
+[ -n "${POOL_OFF}" ] || { echo "stage-image: no UbixFS pool partition in ${IMG}" >&2; exit 1; }
+POOL="${IMG}@${POOL_OFF}"
+
+# Assemble on the host first, then copy each tree in with one cpr.
+rm -rf "${STAGE}"
+mkdir -p "${STAGE}/src" "${STAGE}/rt/lib" "${STAGE}/rt/stub" "${STAGE}/rt/include" \
+	"${STAGE}/rt/ubix/lib" "${STAGE}/rt/ubix/obj/musl/lib" "${STAGE}/rt/ubix/obj/musl/obj"
+(cd "${WRKSRC}" && rsync -a --files-from="${LIST}" ./ "${STAGE}/src/")
+
+cp -R "${RTBLD}/include/c++" "${STAGE}/rt/include/"
+cp "${RTBLD}"/lib/libc++.a "${RTBLD}"/lib/libc++abi.a "${RTBLD}"/lib/libunwind.a "${STAGE}/rt/lib/"
+cp "${WRKSRC}"/musl-stublibs/*.a "${STAGE}/rt/stub/"
+_musl=${SRCTOP}/build/${ARCH}/obj/musl
+cp "${_musl}"/lib/crt1.o "${_musl}"/lib/crti.o "${_musl}"/lib/crtn.o "${STAGE}/rt/ubix/obj/musl/lib/"
+cp "${SRCTOP}/build/${ARCH}/lib/libc.a" "${STAGE}/rt/ubix/lib/"
+cp -R "${_musl}/obj/include" "${STAGE}/rt/ubix/obj/musl/obj/"
+
+echo "stage-image: $(wc -l < "${LIST}") source files ($(du -sh "${STAGE}/src" | cut -f1)), runtime $(du -sh "${STAGE}/rt" | cut -f1)"
+"${UBFS}" mkdir "${POOL}" /usr/src/llvm >/dev/null 2>&1 || true
+for d in "${STAGE}"/src/*; do
+	"${UBFS}" cpr "${d}" "${POOL}:/usr/src/llvm/$(basename "${d}")"
+done
+"${UBFS}" mkdir "${POOL}" /usr/lib/llvm-rt >/dev/null 2>&1 || true
+for d in "${STAGE}"/rt/*; do
+	"${UBFS}" cpr "${d}" "${POOL}:/usr/lib/llvm-rt/$(basename "${d}")"
+done
+echo "stage-image: staged /usr/src/llvm and /usr/lib/llvm-rt into ${IMG}"

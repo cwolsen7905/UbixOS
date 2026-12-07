@@ -1,0 +1,27 @@
+# Makefile.inner: runs in ${LLVM_OBJTOP}; the outer Makefile sets every path.
+#
+# Not meant to be run by hand: `bmake -C tools/ports/llvm/bsd` sets it up.
+
+.MAIN: products
+
+.include "${GENDIR}/Makefile.gen"
+
+# Output directories and the configure-time headers (gen/), before any rule.
+# Ninja makes output directories itself; bmake does not.
+.BEGIN:
+	@mkdir -p ${GEN_DIRS}
+	@if [ ! -f .stamp/gen ]; then cp -R ${LLVM_GEN}/. . && touch .stamp/gen; fi
+
+products: bin/clang bin/lld bin/llvm-ar bin/llvm-ranlib bin/llvm-objcopy bin/llvm-nm
+	@cp -f bin/lld bin/ld.lld
+	@echo "llvm-stage1: built ${.ALLSRC} bin/ld.lld in ${LLVM_OBJTOP}"
+
+tblgens: bin/llvm-min-tblgen bin/llvm-tblgen bin/clang-tblgen
+
+clean-objs:
+	rm -rf lib tools utils include bin .stamp
+
+# Header dependencies from the compiler (-MD) and tblgen (-d).
+.for _d in ${GEN_DEPFILES}
+.dinclude "${_d}"
+.endfor

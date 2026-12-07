@@ -13,13 +13,14 @@
 CHECK_SKIP=77
 
 # First-party source trees the gates apply to.  Vendored code (contrib/, FreeBSD
-# imports under lib/ and libexec/) is never checked; fix it upstream.
+# imports under lib/ and libexec/) is never checked; fix it upstream.  The same
+# goes for LLVM's CMake output shipped with the in-OS clang recipe (gen/).
 check_in_scope() {
 	case "$1" in
 	contrib/* | build/* | lib/libedit/* | lib/libmd/* | lib/zlib/* | lib/csu/* | lib/libbearssl/* | \
 		lib/libcss/* | lib/libdom/* | lib/libhubbub/* | lib/libnsbmp/* | lib/libnsfb/* | lib/libnsgif/* | \
 		lib/libnsutils/* | lib/libparserutils/* | lib/libutf8proc/* | lib/libwapcaplet/* | \
-		libexec/rtld-elf/* | sys/arch/armv6/*) return 1 ;;
+		libexec/rtld-elf/* | sys/arch/armv6/* | tools/ports/llvm/bsd/*/gen/*) return 1 ;;
 	sys/* | bin/* | sbin/* | usr.bin/* | usr.sbin/* | lib/* | libexec/* | tests/* | include/* | tools/*) return 0 ;;
 	esac
 	return 1
