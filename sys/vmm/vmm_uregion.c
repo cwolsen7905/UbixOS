@@ -75,6 +75,16 @@ uintptr_t vmm_uregion_mmap_anon(u_int64_t *aspace_root, uintptr_t *next, size_t 
 	return va;
 }
 
+/**
+ * Unmap [va, va+len) from a user address space and free its frames.
+ *
+ * Anonymous mmap is eager, so without this a process that maps and unmaps
+ * repeatedly (malloc returning large blocks) keeps every frame until exit.
+ * Shared file-cache pages are released through the cache refcount by
+ * md_unmap_user_page, not freed here.
+ *
+ * @return 0 on success, -EINVAL for an unaligned, empty or non-user range.
+ */
 int vmm_uregion_munmap(u_int64_t *aspace_root, uintptr_t va, size_t len)
 {
 	uintptr_t end, p;
