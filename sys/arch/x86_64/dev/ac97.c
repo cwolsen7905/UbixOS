@@ -292,6 +292,13 @@ static void ac97_feed(void)
 	 * still queued and moved LVI backwards: most audio was overwritten. */
 	while ((g_ring_wr - g_ring_rd) > 0 && (u8)((g_head - civ) & (AC97_BDL_ENTRIES - 1)) <= AC97_FILL_WINDOW)
 	{
+		/* Queue only whole buffers while earlier ones are still playing: a
+		 * partial one is zero-padded to AC97_BUF_BYTES, so queuing every short
+		 * write (aural submits variable-length chunks) played as much silence
+		 * as audio.  A partial buffer goes out only when the engine is about to
+		 * run dry (nothing queued past the one playing), e.g. a clip's tail. */
+		if ((g_ring_wr - g_ring_rd) < (u32)AC97_BUF_BYTES && (u8)((g_head - civ) & (AC97_BDL_ENTRIES - 1)) > 1)
+			break;
 		if (fill_from_ring(g_buf[g_head]) == 0)
 			break;
 		last = g_head;

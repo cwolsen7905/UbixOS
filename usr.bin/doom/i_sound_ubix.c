@@ -35,12 +35,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <time.h>
 
 #define NUM_CHANNELS 8
-#define MIX_RATE 44100
+#define MIX_RATE 48000 /* the system rate (AURAL_DEFAULT_RATE): aural does not resample */
 
 /* Samples per game tick (35 Hz).  Add 1 to handle rounding. */
 #define TICK_SAMPLES ((MIX_RATE / 35) + 1)
+
+/* Most audio one I_UpdateSound call mixes (250 ms).  Frames under QEMU TCG
+ * can exceed 100 ms; a smaller cap played the music in slow motion.  Longer
+ * stalls (a paused or descheduled game) drop the backlog instead of playing
+ * it late; audio_write() blocks while aural's ring is full, so a big mix
+ * still leaves at real time. */
+#define MAX_MIX_US 250000
+#define MAX_MIX_SAMPLES (MIX_RATE / 4)
 
 /* WAD sound lump header (little-endian) */
 typedef struct
@@ -64,10 +73,17 @@ typedef struct
 
 static channel_t g_ch[NUM_CHANNELS];
 static int g_audio_fd = -1;
-static int16_t g_mix[TICK_SAMPLES * 2]; /* stereo interleaved */
+static int16_t g_mix[MAX_MIX_SAMPLES * 2]; /* stereo interleaved */
+static struct timespec g_last_mix;         /* when I_UpdateSound last ran */
+static int g_mix_frac;                     /* sub-sample remainder, in 1/1000000 */
 
 /* ------------------------------------------------------------------ */
 
+/**
+ * Open /dev/audio at MIX_RATE and clear all mixer channels.
+ *
+ * On failure sound stays disabled (every other call becomes a no-op).
+ */
 void I_InitSound(boolean use_sfx_prefix)
 {
 	(void)use_sfx_prefix;
@@ -82,6 +98,9 @@ void I_InitSound(boolean use_sfx_prefix)
 	memset(g_ch, 0, sizeof(g_ch));
 }
 
+/**
+ * Close the audio device if it is open.
+ */
 void I_ShutdownSound(void)
 {
 	if (g_audio_fd >= 0)
@@ -91,6 +110,11 @@ void I_ShutdownSound(void)
 	}
 }
 
+/**
+ * Look up the WAD lump for a sound effect ("ds" + its name).
+ *
+ * @return the lump number, or -1 if not found.
+ */
 int I_GetSfxLumpNum(sfxinfo_t *sfx)
 {
 	char name[16];
@@ -98,6 +122,19 @@ int I_GetSfxLumpNum(sfxinfo_t *sfx)
 	return W_CheckNumForName(name);
 }
 
+/**
+ * Start a sound effect on a mixer channel.
+ *
+ * Caches the WAD lump in sfx->driver_data on first use, parses its
+ * header (only raw PCM format 3 is accepted), and replaces whatever the
+ * channel was playing.
+ *
+ * @param channel  Mixer channel 0..NUM_CHANNELS-1.
+ * @param vol      Volume 0..127.
+ * @param sep      Stereo separation: 0 = left, 128 = centre, 255 = right.
+ * @return @p channel on success, -1 if audio is unavailable, the channel
+ *         is out of range, or the lump is missing or unsupported.
+ */
 int I_StartSound(sfxinfo_t *sfx, int channel, int vol, int sep)
 {
 	if (g_audio_fd < 0)
@@ -141,12 +178,20 @@ int I_StartSound(sfxinfo_t *sfx, int channel, int vol, int sep)
 	return channel;
 }
 
+/**
+ * Stop the sound on mixer channel @p handle (out-of-range is ignored).
+ */
 void I_StopSound(int handle)
 {
 	if (handle >= 0 && handle < NUM_CHANNELS)
 		g_ch[handle].active = 0;
 }
 
+/**
+ * Report whether mixer channel @p handle is still playing.
+ *
+ * @return true if the channel is active; false if idle or out of range.
+ */
 boolean I_SoundIsPlaying(int handle)
 {
 	if (handle < 0 || handle >= NUM_CHANNELS)
@@ -154,6 +199,12 @@ boolean I_SoundIsPlaying(int handle)
 	return g_ch[handle].active ? true : false;
 }
 
+/**
+ * Update the volume and stereo separation of a playing channel.
+ *
+ * @param vol  Volume 0..127.
+ * @param sep  Stereo separation: 0 = left, 128 = centre, 255 = right.
+ */
 void I_UpdateSoundParams(int handle, int vol, int sep)
 {
 	if (handle < 0 || handle >= NUM_CHANNELS)
@@ -162,9 +213,8 @@ void I_UpdateSoundParams(int handle, int vol, int sep)
 	g_ch[handle].rvol = (vol * sep) >> 8;
 }
 
-/*
- * I_UpdateSound — mix one game tick of audio and write to /dev/audio.
- * Called by doomgeneric once per 35 Hz tick.
+/**
+ * Precache sound effects (no-op; lumps are cached on first play).
  */
 void I_PrecacheSounds(sfxinfo_t *sounds, int num_sounds)
 {
@@ -172,12 +222,59 @@ void I_PrecacheSounds(sfxinfo_t *sounds, int num_sounds)
 	(void)num_sounds;
 }
 
+/**
+ * How many output samples have come due since the last call.  Mixing a fixed
+ * TICK_SAMPLES per call only keeps up at a full 35 frames per second; on a
+ * slower machine (x86_64 under QEMU TCG) the device ran dry for ~40 ms at a
+ * time.  Pacing by the clock keeps the output fed and effects at their real
+ * speed whatever the frame rate.
+ *
+ * @return samples to mix now (0..MAX_MIX_SAMPLES); TICK_SAMPLES on the first call.
+ */
+static int mix_samples_due(void)
+{
+	struct timespec now;
+	long long us;
+	int n;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (g_last_mix.tv_sec == 0 && g_last_mix.tv_nsec == 0)
+	{
+		g_last_mix = now;
+		return TICK_SAMPLES;
+	}
+	us = (long long)(now.tv_sec - g_last_mix.tv_sec) * 1000000LL + (now.tv_nsec - g_last_mix.tv_nsec) / 1000;
+	g_last_mix = now;
+	if (us <= 0)
+		return 0;
+	if (us > MAX_MIX_US)
+		us = MAX_MIX_US;
+	us = us * MIX_RATE + g_mix_frac;
+	n = (int)(us / 1000000LL);
+	g_mix_frac = (int)(us % 1000000LL);
+	if (n > MAX_MIX_SAMPLES)
+		n = MAX_MIX_SAMPLES;
+	return n;
+}
+
+/**
+ * Mix the audio that has come due and write it to /dev/audio.
+ *
+ * Called by doomgeneric once per 35 Hz tick.  Mixes all active SFX
+ * channels (clamped to int16_t), adds OPL2 music via I_MusicMix(), and
+ * writes the stereo block to the audio device.
+ */
 void I_UpdateSound(void)
 {
+	int nsamp;
+
 	if (g_audio_fd < 0)
 		return;
 
-	memset(g_mix, 0, sizeof(g_mix));
+	nsamp = mix_samples_due();
+	if (nsamp <= 0)
+		return;
+	memset(g_mix, 0, (size_t)nsamp * 2 * sizeof(g_mix[0]));
 
 	for (int c = 0; c < NUM_CHANNELS; c++)
 	{
@@ -185,7 +282,7 @@ void I_UpdateSound(void)
 		if (!ch->active)
 			continue;
 
-		for (int s = 0; s < TICK_SAMPLES; s++)
+		for (int s = 0; s < nsamp; s++)
 		{
 			int32_t idx = ch->pos >> 16;
 			if (idx >= ch->len)
@@ -209,7 +306,7 @@ void I_UpdateSound(void)
 
 	/* Mix OPL2 music into the same buffer before writing to the ring. */
 	void I_MusicMix(int16_t *buf, int n);
-	I_MusicMix(g_mix, TICK_SAMPLES);
+	I_MusicMix(g_mix, nsamp);
 
-	audio_write(g_audio_fd, g_mix, TICK_SAMPLES * 4);
+	audio_write(g_audio_fd, g_mix, nsamp * 4);
 }

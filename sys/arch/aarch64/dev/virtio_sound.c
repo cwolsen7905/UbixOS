@@ -4,7 +4,7 @@
  * virtio-sound (virtio-mmio) PCM playback for QEMU `virt` (Phase 15a).
  *
  * Brings up the virtio sound device (device id 25), opens one output PCM stream
- * at 44.1 kHz / signed-16-bit / stereo (what i_sound_ubix.c mixes), and exposes
+ * at 48 kHz / signed-16-bit / stereo (the aural system rate), and exposes
  * it as the device-model char node /dev/audio with the same dev_char_write /
  * dev_char_ioctl contract the i386 AC'97 driver provides — so libaudio and
  * vDoom run unchanged.
@@ -112,7 +112,7 @@ struct virtq_used
 #define VIRTIO_SND_S_OK 0x8000
 
 #define VIRTIO_SND_PCM_FMT_S16 5
-#define VIRTIO_SND_PCM_RATE_44100 6
+#define VIRTIO_SND_PCM_RATE_48000 7
 #define VIRTIO_SND_D_OUTPUT 0
 
 struct virtio_snd_hdr
@@ -178,7 +178,9 @@ static struct virtio_snd_pcm_status *g_pst; /* N_PERIODS status slots  */
 static u_int8_t g_period_busy[N_PERIODS];   /* 1 while submitted to the device */
 
 static int g_ready;
-static u_int32_t g_rate = 44100;
+/* The stream runs at 48 kHz, the system rate (AURAL_DEFAULT_RATE) that aural and
+ * its clients mix at; it is fixed once the stream starts at probe time. */
+static u_int32_t g_rate = 48000;
 static u_int32_t g_vol = 100;
 static u_int32_t g_mute;
 
@@ -368,7 +370,7 @@ static int snd_start_stream(void)
 	sp->features = 0;
 	sp->channels = 2;
 	sp->format = VIRTIO_SND_PCM_FMT_S16;
-	sp->rate = VIRTIO_SND_PCM_RATE_44100;
+	sp->rate = VIRTIO_SND_PCM_RATE_48000;
 	if (snd_ctl(sizeof(*sp), sizeof(struct virtio_snd_hdr)) != VIRTIO_SND_S_OK)
 	{
 		kprintf("virtio-snd: SET_PARAMS rejected\n");
@@ -450,7 +452,7 @@ static int snd_dev_write(struct ubx_device *dev, const char *buf, int len)
 
 /**
  * dev_char_ioctl hook (/dev/audio): the AUDIO_* control surface.  Rate is
- * accepted (the stream is fixed at 44.1 kHz, what the only caller mixes at);
+ * fixed at 48 kHz (SET_RATE accepts only that);
  * volume/mute are tracked (virtio-sound has no master-volume control here).
  */
 static int snd_dev_ioctl(struct ubx_device *dev, u_int32_t cmd, void *arg)
@@ -459,8 +461,9 @@ static int snd_dev_ioctl(struct ubx_device *dev, u_int32_t cmd, void *arg)
 	switch (cmd)
 	{
 		case AUDIO_SET_RATE:
-			g_rate = *(u_int32_t *)arg;
-			return (0);
+			/* The stream rate is fixed (see g_rate): accept only that rate rather
+			 * than store one the device does not play at. */
+			return (*(u_int32_t *)arg == g_rate ? 0 : -1);
 		case AUDIO_GET_RATE:
 			*(u_int32_t *)arg = g_rate;
 			return (0);
@@ -533,7 +536,7 @@ int aarch64_virtio_sound_init(void)
 		g_device_find = snd_device_find;
 		devfs_makeNode("audio", 'c', SND_MAJOR, SND_MINOR);
 
-		kprintf("virtio-snd: vtsnd0 at slot %d — /dev/audio ready (44.1kHz S16 stereo)\n", slot);
+		kprintf("virtio-snd: vtsnd0 at slot %d — /dev/audio ready (48kHz S16 stereo)\n", slot);
 		return (0);
 	}
 

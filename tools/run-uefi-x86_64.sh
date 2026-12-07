@@ -84,4 +84,14 @@ if [ "$SMOKE" = 1 ]; then
 	tail -n 40 "$WORK/serial.log" >&2
 	exit 1
 fi
+# Interactive: add sound and a NIC like `bmake run-x86_64` (the smoke run above
+# needs neither).  coreaudio is macOS-only; elsewhere QEMU picks its default
+# audio backend.  User-mode networking needs no root.
+if [ "$(uname -s)" = Darwin ]; then
+	set -- "$@" -audiodev coreaudio,id=snd0
+else
+	set -- "$@" -audiodev "${AUDIODEV:-none},id=snd0"
+fi
+set -- "$@" -device AC97,audiodev=snd0 \
+	-netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-modern=true
 exec "$@" -serial mon:stdio
