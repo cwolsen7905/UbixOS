@@ -9,6 +9,13 @@ CURDIR=${.CURDIR}
 # redirected to build/obj/musl/ where a GNU Makefile symlink confuses bmake.
 MKOBJDIRS=no
 
+# Inside uBixOS the world is the base system only: NetSurf is a port with its own
+# GNU-make build (bison, python), built on a host.  Set WITHOUT_NETSURF on the host
+# to skip it there too.
+.if ${.MAKE.OS:U} == "UBIX"
+WITHOUT_NETSURF ?= yes
+.endif
+
 include Makefile.incl
 
 # OBJ_DIR is set by Makefile.incl (${SRCTOP}/build/${_ARCH} by default) and is
@@ -752,9 +759,13 @@ world:
 	@echo "***************************************************************"
 	@echo "Step 4: Build NetSurf browser (nsfb)"
 	@echo "***************************************************************"
+.if defined(WITHOUT_NETSURF)
+	@echo "skip: WITHOUT_NETSURF (NetSurf is a port, not part of the base system)"
+.else
 	@# cd back first: under -j bmake runs a target's commands in one shell, so
 	@# the cd into ${WORLD_TESTS_SRC} above would still be in effect.
 	cd ${.CURDIR}; ${MAKE} netsurf
+.endif
 	@echo
 	@echo "***************************************************************"
 	@echo "World Build For ${_ARCH} Completed On `LC_ALL=C date`"

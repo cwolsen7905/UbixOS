@@ -1,0 +1,32 @@
+# Makefile.inner: runs in ${LLVM_OBJTOP}; the outer Makefile sets every path.
+#
+# Not meant to be run by hand: `bmake -C tools/ports/llvm/rt` sets it up.
+
+.MAIN: products
+
+.include "${GENDIR}/Makefile.gen"
+
+# Output directories and the configure-time headers (gen/), before any rule.
+.BEGIN:
+	@mkdir -p ${GEN_DIRS}
+	@if [ ! -f .stamp/gen ]; then cp -R ${LLVM_GEN}/. . && touch .stamp/gen; fi
+
+LIBS = lib/libc++.a lib/libc++abi.a lib/libunwind.a
+
+# The header copies (include/c++/v1) are prerequisites of the library objects.
+products: ${LIBS}
+	@echo "llvm-rt: built ${.ALLSRC} and include/c++/v1 in ${LLVM_OBJTOP}"
+
+# Laid out as /usr/lib/llvm-rt: include/c++/v1 and lib/*.a.
+install: products
+	@if [ -z "${DESTDIR}" ]; then echo "install: set DESTDIR" >&2; exit 1; fi
+	@mkdir -p ${DESTDIR}/include/c++ ${DESTDIR}/lib
+	cp -R include/c++/v1 ${DESTDIR}/include/c++/
+	cp -f ${LIBS} ${DESTDIR}/lib/
+
+clean-objs:
+	rm -rf lib include libcxx libcxxabi libunwind .stamp
+
+.for _d in ${GEN_DEPFILES}
+.dinclude "${_d}"
+.endfor
