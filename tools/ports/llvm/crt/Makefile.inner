@@ -1,0 +1,30 @@
+# Makefile.inner: runs in ${LLVM_OBJTOP}; the outer Makefile sets every path.
+#
+# Not meant to be run by hand: `bmake -C tools/ports/llvm/crt` sets it up.
+
+.MAIN: products
+
+.include "${GENDIR}/Makefile.gen"
+
+.BEGIN:
+	@mkdir -p ${GEN_DIRS}
+	@if [ ! -f .stamp/gen ]; then cp -R ${LLVM_GEN}/. . 2>/dev/null; touch .stamp/gen; fi
+
+LIB = lib/linux/libclang_rt.builtins-${ARCH}.a
+
+products: ${LIB}
+	@echo "llvm-crt: built ${.ALLSRC} in ${LLVM_OBJTOP}"
+
+# Drop-in for GCC's libgcc (the driver passes -lgcc for a linux-musl target).
+install: products
+	@if [ -z "${DESTDIR}" ]; then echo "install: set DESTDIR" >&2; exit 1; fi
+	@mkdir -p ${DESTDIR}
+	cp -f ${LIB} ${DESTDIR}/libgcc.a
+	cp -f ${LIB} ${DESTDIR}/libgcc_s.a
+
+clean-objs:
+	rm -rf lib .stamp
+
+.for _d in ${GEN_DEPFILES}
+.dinclude "${_d}"
+.endfor

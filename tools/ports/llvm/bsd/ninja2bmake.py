@@ -325,7 +325,7 @@ def _strip_restat(cmd):
     return cmd.replace(" --write-if-changed", "")
 
 
-def emit(order, by_out, rules, globs, sub, build_dir, out_dir):
+def emit(order, by_out, rules, globs, sub, build_dir, out_dir, arflags="qcST"):
     memo = {}
     lines = []
     w = lines.append
@@ -389,7 +389,7 @@ def emit(order, by_out, rules, globs, sub, build_dir, out_dir):
             objs = " ".join(sub.path(p) for p in edge.ins)
             b("%s: %s" % (outs[0], " ".join(pre)))
             b("\t@echo \"  AR      %s\"" % outs[0])
-            b("\t@rm -f ${.TARGET} && ${LLVM_AR} qcST ${.TARGET} %s && ${LLVM_RANLIB} ${.TARGET}" % objs)
+            b("\t@rm -f ${.TARGET} && ${LLVM_AR} %s ${.TARGET} %s && ${LLVM_RANLIB} ${.TARGET}" % (arflags, objs))
             b("")
             continue
         if _LINK_RE.match(edge.rule):
@@ -505,6 +505,8 @@ def main():
     ap.add_argument("--pre-subst", action="append", default=[], help="VAR=PATH, prerequisites only")
     ap.add_argument("--out", required=True)
     ap.add_argument("--bootstrap-tool", action="append", default=[], help="TOOL:MINTOOL:TARGET")
+    ap.add_argument("--full-archives", action="store_true",
+                    help="real archives (installed libraries) instead of thin ones")
     ap.add_argument("targets", nargs="+")
     a = ap.parse_args()
     build = os.path.abspath(a.build)
@@ -523,7 +525,8 @@ def main():
     pairs.append(("LLVM_OBJTOP", build))
     sub = Subst(pairs, build, [tuple(s.split("=", 1)) for s in a.pre_subst])
     os.makedirs(a.out, exist_ok=True)
-    kinds, pregen = emit(order, by_out, rules, globs, sub, build, a.out)
+    kinds, pregen = emit(order, by_out, rules, globs, sub, build, a.out,
+                         "qcS" if a.full_archives else "qcST")
     nhdr = copy_config_headers(build, a.out, {os.path.normpath(o) for o in by_out if not os.path.isabs(o)})
     # Build-tree files that are inputs to an edge but made by no edge were
     # written by CMake at configure time (clang-driver.cpp, ...): ship them.

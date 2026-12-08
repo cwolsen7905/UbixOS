@@ -1,5 +1,5 @@
 #!/bin/sh
-# regen.sh: regenerate tools/ports/llvm/bsd/<arch>/ (Makefile.gen + gen/) on a host.
+# regen.sh: regenerate tools/ports/llvm/{bsd,rt,crt}/<arch>/ (Makefile.gen + gen/) on a host.
 #
 # Run this when the LLVM version, the enabled projects/targets, or the CMake
 # options change.  It needs the same host tools as build.sh (Homebrew llvm@18,
@@ -96,3 +96,40 @@ python3 "${BSD}/ninja2bmake.py" --build "${CROSSBLD}" --out "${BSD}/${TARGET}" \
 	clang lld llvm-ar llvm-ranlib llvm-objcopy llvm-nm \
 	llvm-tblgen clang-tblgen llvm-min-tblgen
 echo "==> regenerated ${BSD}/${TARGET}"
+
+# 5. The C++ runtime recipe (../rt/<arch>): libc++/libc++abi/libunwind from the
+#    runtimes tree built in step 1, as real archives (they are installed).
+python3 "${BSD}/ninja2bmake.py" --build "${RTBLD}" --out "${PORTDIR}/rt/${TARGET}" \
+	--full-archives \
+	--subst LLVM_SRCTOP="${WRKSRC}" \
+	--subst UBIX_OBJTOP="${SRCTOP}/build/${TARGET}" \
+	--subst UBIX_SRCTOP="${SRCTOP}" \
+	--subst LLVM_CXX="${LLVM18}/clang++" \
+	--subst LLVM_CC="${LLVM18}/clang" \
+	--subst LLVM_BINDIR="${LLVM18}" \
+	lib/libc++.a lib/libc++abi.a lib/libunwind.a
+echo "==> regenerated ${PORTDIR}/rt/${TARGET}"
+
+# 6. compiler-rt builtins (../crt/<arch>): LLVM's libgcc, installed as libgcc.a.
+#    Configure-only, like step 3; the recipe builds it.
+CRTBLD=${WRKSRC}/build-crt-${TARGET}
+cmake -G Ninja -S "${WRKSRC}/compiler-rt" -B "${CRTBLD}" \
+	-DCMAKE_TOOLCHAIN_FILE="${PORTDIR}/ubixos-clang-runtimes.cmake" \
+	-DUBIXOS_SRCTOP="${SRCTOP}" -DUBIXOS_TARGET="${TARGET}" -DCMAKE_BUILD_TYPE=Release \
+	-DLLVM_CMAKE_DIR="${WRKSRC}/llvm/cmake/modules" \
+	-DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_CRT=OFF \
+	-DCOMPILER_RT_BUILD_SANITIZERS=OFF -DCOMPILER_RT_BUILD_XRAY=OFF \
+	-DCOMPILER_RT_BUILD_LIBFUZZER=OFF -DCOMPILER_RT_BUILD_PROFILE=OFF \
+	-DCOMPILER_RT_BUILD_MEMPROF=OFF -DCOMPILER_RT_BUILD_ORC=OFF \
+	-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON -DCOMPILER_RT_INCLUDE_TESTS=OFF \
+	-DCMAKE_C_COMPILER_WORKS=1 -DCMAKE_ASM_COMPILER_WORKS=1 >/dev/null
+python3 "${BSD}/ninja2bmake.py" --build "${CRTBLD}" --out "${PORTDIR}/crt/${TARGET}" \
+	--full-archives \
+	--subst LLVM_SRCTOP="${WRKSRC}" \
+	--subst UBIX_OBJTOP="${SRCTOP}/build/${TARGET}" \
+	--subst UBIX_SRCTOP="${SRCTOP}" \
+	--subst LLVM_CXX="${LLVM18}/clang++" \
+	--subst LLVM_CC="${LLVM18}/clang" \
+	--subst LLVM_BINDIR="${LLVM18}" \
+	"lib/linux/libclang_rt.builtins-${TARGET}.a"
+echo "==> regenerated ${PORTDIR}/crt/${TARGET}"
