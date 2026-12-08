@@ -743,6 +743,32 @@ static int x86_64_console_placeholder_fd(int fd)
 }
 
 /**
+ * Run the work owed on a syscall's way back to ring 3: a deferred reschedule,
+ * then signal delivery.
+ *
+ * A timer tick that arrived while this CPU was in ring 0 set resched_pending
+ * instead of switching (the kernel is not preemptible).  A syscall return is a
+ * safe switch point, like a voluntary sched_yield(): sched() charges the
+ * deferred tick to the time slice and lets a higher-priority ready task run.
+ * Signals are checked after, against whatever task resumes here.
+ *
+ * @param tf  the syscall's trapframe (already recorded in _current->td.frame).
+ */
+static void x86_64_syscall_return(struct x86_64_trapframe *tf)
+{
+	extern void signal_check(struct trapframe * frame);
+
+	if (curcpu()->resched_pending)
+	{
+		curcpu()->resched_pending = 0;
+		sched();
+	}
+	/* Deliver any pending signal (rewrites tf to enter the handler; the
+	 * handler's magic-return faults into sys_sigreturn). */
+	signal_check((struct trapframe *)tf);
+}
+
+/**
  * Service a ring-3 `int $0x80`.  Bring-up calls only: write (to the serial
  * console) and exit.  Args follow the SysV order in the trapframe: rax = nr,
  * rdi/rsi/rdx = arg0/1/2.  exit terminates the calling task and schedules away,
@@ -868,9 +894,7 @@ void x86_64_syscall(struct x86_64_trapframe *tf)
 	/* Renumber a kernel (FreeBSD) -errno for libc (W-009 bridge). */
 	tf->rax = (u64)errno_to_user((register_t)tf->rax);
 
-	/* On the way back to ring 3, deliver any pending signal (rewrites tf to enter
-	 * the handler; the handler's magic-return faults into sys_sigreturn). */
-	signal_check((struct trapframe *)tf);
+	x86_64_syscall_return(tf);
 }
 
 /* Native (int $0x81) syscall numbers — the UbixOS-native ABI (lib/ubix_api).
@@ -976,7 +1000,7 @@ void x86_64_native_syscall(struct x86_64_trapframe *tf)
 	}
 
 	tf->rax = (u64)errno_to_user((register_t)tf->rax); /* W-009 bridge */
-	signal_check((struct trapframe *)tf);
+	x86_64_syscall_return(tf);
 }
 
 /**

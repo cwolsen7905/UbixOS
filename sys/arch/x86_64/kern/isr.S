@@ -99,6 +99,15 @@ isr_syscall81:
 	pushq $129
 	jmp isr_common
 
+	/* Local APIC timer (vector 0xFB): the per-CPU 100 Hz tick of an AP (the BSP
+	 * ticks off the PIT).  It may switch tasks, so it takes the full trapframe
+	 * path like IRQ0; idt.c sends the x2APIC EOI. */
+	.globl isr_apictimer
+isr_apictimer:
+	pushq $0
+	pushq $0xFB
+	jmp isr_common
+
 	/* Reschedule IPI (vector 0xFD).  A minimal interrupt: its only purpose is to
 	 * wake an idle AP out of `hlt` so its idle loop re-runs sched() and picks up
 	 * newly-enqueued work — the wake IS the interrupt, so the handler just sends the

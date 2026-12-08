@@ -57,6 +57,30 @@ void aarch64_vbar_init(void)
 }
 
 /**
+ * Run the work owed on a syscall's way back to EL0: a deferred reschedule, then
+ * signal delivery.
+ *
+ * A timer tick or reschedule IPI that arrived while this CPU was in EL1 set
+ * resched_pending instead of switching (the kernel is not preemptible).  A
+ * syscall return is a safe switch point, the same as a voluntary sched_yield():
+ * sched() charges the deferred tick to the time slice and lets a higher-priority
+ * ready task run.  Signals are checked after, against whatever task resumes here.
+ *
+ * @param tf  the syscall's trapframe (already recorded in _current->td.frame).
+ */
+static void aarch64_svc_return(struct trapframe *tf)
+{
+	if (_current == 0)
+		return;
+	if (curcpu()->resched_pending)
+	{
+		curcpu()->resched_pending = 0;
+		sched();
+	}
+	signal_check(tf); /* may rewrite tf to enter a handler */
+}
+
+/**
  * C exception dispatcher called from every vector stub.  @kind is one of the
  * EXC_* values; @frame points at the saved GPRs (unused for now).
  */
@@ -100,10 +124,21 @@ void aarch64_exception(u_int64_t kind, void *frame)
 #endif
 		{
 			_current->td.frame = tf;
-			signal_check(tf); /* deliver Ctrl-C etc. to a CPU-bound foreground task */
-			sched();          /* preempt the user task — sched() also fires expired callouts */
+			curcpu()->resched_pending = 0; /* this tick is the reschedule */
+			signal_check(tf);              /* deliver Ctrl-C etc. to a CPU-bound foreground task */
+			sched();                       /* preempt the user task — sched() also fires expired callouts */
 		}
-		else if (ticked && curcpu()->cpuid == 0)
+		else if (ticked)
+		{
+			/* A tick or reschedule IPI that landed in EL1 cannot switch here (the
+			 * kernel is not preemptible yet), but it must not be lost either: it
+			 * used to be dropped, so a task living in syscalls was never charged
+			 * its time slice and a just-woken higher-priority task waited until
+			 * the busy task happened to take a tick in EL0.  Defer it: the next
+			 * return to EL0 from a syscall runs it (aarch64_svc_return). */
+			curcpu()->resched_pending = 1;
+		}
+		if (ticked && !from_el0 && curcpu()->cpuid == 0)
 		{
 			/* Timer interrupted an EL1 (kernel) context — a non-preemptible point, so
 			 * we must NOT context-switch here (resuming a preempted EL1 spin corrupts
@@ -143,9 +178,8 @@ void aarch64_exception(u_int64_t kind, void *frame)
 			/* x8 = syscall number; x0..x5 (gpr[0..5]) are the arguments.  The
 			 * return value lands in x0 via KERNEL_EXIT (exit never returns). */
 			gpr[0] = (u_int64_t)errno_to_user((register_t)aarch64_syscall(gpr[8], gpr));
-			if (_current != 0)
-				signal_check(tf); /* may rewrite tf to enter a handler */
-			return;                   /* ERET back to EL0 */
+			aarch64_svc_return(tf);
+			return; /* ERET back to EL0 */
 		}
 
 		/* A returning signal handler `ret`s to AARCH64_SIGTRAMP_RETADDR; the

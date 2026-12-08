@@ -38,9 +38,12 @@
 #define GICC_SPURIOUS 1020 /* INTIDs >= 1020 are spurious */
 #define GIC_TIMER_INTID 27 /* EL1 virtual (generic) timer PPI */
 
-/* SMP reschedule IPI: SGI 0.  Sent to wake an idle secondary out of wfi so it
- * re-runs sched_yield() and picks up newly enqueued work.  The wake IS the point;
- * the handler just EOIs (no preempt — APs stay cooperative). */
+/* SMP reschedule IPI: SGI 0.  Sent when a task is enqueued on another CPU's run
+ * queue.  An idle target leaves wfi and re-runs sched_yield(); a target running an
+ * EL0 task gets a reschedule request out of dispatch (below), so a just-woken
+ * higher-priority task preempts immediately instead of waiting out the running
+ * task's quantum (up to 60 ms — audible as audio chop when aural shares a core
+ * with a CPU-bound app).  A target in EL1 stays non-preemptible as always. */
 #define RESCHED_SGI 0
 
 /**
@@ -111,8 +114,9 @@ static void gicv2_send_resched(unsigned cpu)
  * IRQ dispatch (called via aarch64_irq_dispatch from the EL1 IRQ vector): ack via
  * IAR, route by INTID, then signal end-of-interrupt via EOIR.
  *
- * @return non-zero if a timer tick occurred (the caller reschedules on a tick, but
- *         only when EL0 was interrupted, so the kernel itself runs non-preemptibly).
+ * @return non-zero if a reschedule is requested (timer tick or reschedule IPI); the
+ *         caller reschedules only when EL0 was interrupted, so the kernel itself
+ *         runs non-preemptibly.
  */
 static int gicv2_dispatch(void)
 {
@@ -124,8 +128,8 @@ static int gicv2_dispatch(void)
 
 	if (intid == GIC_TIMER_INTID) /* EL1 virtual (generic) timer PPI */
 		timer_tick();
-	else if (intid == RESCHED_SGI)       /* SMP reschedule IPI — the wake itself is the work */
-		;                            /* fall through to EOI; the AP re-runs sched_yield after ERET */
+	else if (intid == RESCHED_SGI)       /* SMP reschedule IPI — reschedule request below */
+		;                            /* no device work; the resched happens via the return */
 	else if (intid == g_board->uart_irq) /* PL011 receive */
 		uart_irq();
 	else
@@ -133,7 +137,10 @@ static int gicv2_dispatch(void)
 
 	GICC(GICC_EOIR) = iar; /* EOI before any context switch */
 
-	return (intid == GIC_TIMER_INTID);
+	/* Both the timer tick and the reschedule IPI request a reschedule: the caller
+	 * (aarch64_exception) invokes sched() only when EL0 was interrupted, so the
+	 * kernel itself remains non-preemptible on every core. */
+	return (intid == GIC_TIMER_INTID || intid == RESCHED_SGI);
 }
 
 /* The GICv2 implementation of the interrupt-controller abstraction. */

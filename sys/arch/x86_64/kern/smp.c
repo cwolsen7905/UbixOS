@@ -26,15 +26,24 @@
 #include <lib/kconsole.h> /* kconsole_enable_mp — engage console locking once SMP is live */
 #include <string.h>
 
-#define MSR_APIC_BASE 0x1B     /* IA32_APIC_BASE: bit11 = global enable, bit10 = x2APIC */
-#define MSR_X2APIC_SVR 0x80F   /* Spurious Interrupt Vector Register */
-#define MSR_X2APIC_LINT0 0x835 /* LVT LINT0 */
-#define MSR_X2APIC_LINT1 0x836 /* LVT LINT1 */
-#define MSR_X2APIC_ICR 0x830   /* x2APIC Interrupt Command Register (single 64-bit write) */
+#define MSR_APIC_BASE 0x1B         /* IA32_APIC_BASE: bit11 = global enable, bit10 = x2APIC */
+#define MSR_X2APIC_SVR 0x80F       /* Spurious Interrupt Vector Register */
+#define MSR_X2APIC_LINT0 0x835     /* LVT LINT0 */
+#define MSR_X2APIC_LINT1 0x836     /* LVT LINT1 */
+#define MSR_X2APIC_ICR 0x830       /* x2APIC Interrupt Command Register (single 64-bit write) */
+#define MSR_X2APIC_EOI 0x80B       /* End Of Interrupt */
+#define MSR_X2APIC_LVT_TIMER 0x832 /* LVT Timer: vector, mask (bit 16), periodic (bit 17) */
+#define MSR_X2APIC_TMR_INIT 0x838  /* timer initial count */
+#define MSR_X2APIC_TMR_CUR 0x839   /* timer current count */
+#define MSR_X2APIC_TMR_DIV 0x83E   /* timer divide configuration */
 
-#define SVR_ENABLE 0x100u /* SVR bit 8: software-enable the LAPIC */
-#define LVT_EXTINT 0x700u /* delivery mode = ExtINT (pass the 8259 through) */
-#define LVT_NMI 0x400u    /* delivery mode = NMI */
+#define SVR_ENABLE 0x100u       /* SVR bit 8: software-enable the LAPIC */
+#define LVT_MASKED (1u << 16)   /* LVT mask bit */
+#define LVT_PERIODIC (1u << 17) /* LVT timer mode = periodic */
+#define TMR_DIV_16 0x3u         /* divide configuration: bus clock / 16 */
+#define HZ_TICK 100u            /* scheduler tick rate (matches the BSP's PIT) */
+#define LVT_EXTINT 0x700u       /* delivery mode = ExtINT (pass the 8259 through) */
+#define LVT_NMI 0x400u          /* delivery mode = NMI */
 
 #define APIC_BASE_ENABLE (1u << 11)
 #define APIC_BASE_X2APIC (1u << 10)
@@ -53,6 +62,10 @@ extern u8 ap_trampoline_start[];
 extern u8 ap_trampoline_end[];
 
 static u64 g_kernel_cr3; /* the kernel PML4 the APs run on (captured at init) */
+
+/* LAPIC timer counts per 10 ms tick, measured once (first AP) against the TSC and
+ * shared: every LAPIC in the machine runs off the same bus clock. */
+static u32 g_lapic_tick_count;
 
 static u64 rdmsr64(u32 msr)
 {
@@ -106,6 +119,63 @@ static volatile int g_tlb_busy;
 static void send_ipi(u32 apicid, u32 cmd)
 {
 	wrmsr64(MSR_X2APIC_ICR, ((u64)apicid << 32) | cmd);
+}
+
+/** Signal end-of-interrupt to this CPU's x2APIC. */
+void x86_64_lapic_eoi(void)
+{
+	wrmsr64(MSR_X2APIC_EOI, 0);
+}
+
+/**
+ * Measure how many LAPIC timer counts make one scheduler tick, against the TSC.
+ *
+ * Runs the timer one-shot and masked from its maximum count for 10 ms of TSC
+ * time and reads how far it fell.  Needs the BSP's TSC calibration.
+ *
+ * @return counts per tick, or 0 if the TSC is not calibrated.
+ */
+static u32 lapic_timer_calibrate(void)
+{
+	u64 hz = x86_64_tsc_hz(), t0, span;
+	u32 left;
+
+	if (hz == 0)
+		return 0;
+	span = hz / HZ_TICK;
+	wrmsr64(MSR_X2APIC_TMR_DIV, TMR_DIV_16);
+	wrmsr64(MSR_X2APIC_LVT_TIMER, LVT_MASKED | APIC_TIMER_VECTOR);
+	wrmsr64(MSR_X2APIC_TMR_INIT, 0xFFFFFFFFu);
+	t0 = x86_64_rdtsc();
+	while (x86_64_rdtsc() - t0 < span)
+		__asm__ __volatile__("pause");
+	left = (u32)rdmsr64(MSR_X2APIC_TMR_CUR);
+	wrmsr64(MSR_X2APIC_TMR_INIT, 0); /* stop */
+	return 0xFFFFFFFFu - left;
+}
+
+/**
+ * Start this AP's periodic 100 Hz LAPIC timer (vector APIC_TIMER_VECTOR).
+ *
+ * Only the BSP gets the PIT (IRQ0), so without this an AP never took a timer
+ * interrupt: a CPU-bound user task on it was never preempted, never charged a
+ * time slice and never saw a signal, so it could not even be killed (schedlat's
+ * CPU hogs wedged x86_64 -smp 2).  The tick handler (idt.c) charges the tick and
+ * preempts ring 3 exactly as IRQ0 does on the BSP; global timekeeping (sysTicks,
+ * callouts) stays on the BSP.
+ */
+void x86_64_lapic_timer_start(void)
+{
+	if (g_lapic_tick_count == 0)
+		g_lapic_tick_count = lapic_timer_calibrate();
+	if (g_lapic_tick_count == 0)
+	{
+		kprintf("smp: cpu%u: no TSC calibration, LAPIC timer not started\n", curcpu()->cpuid);
+		return;
+	}
+	wrmsr64(MSR_X2APIC_TMR_DIV, TMR_DIV_16);
+	wrmsr64(MSR_X2APIC_LVT_TIMER, LVT_PERIODIC | APIC_TIMER_VECTOR);
+	wrmsr64(MSR_X2APIC_TMR_INIT, g_lapic_tick_count);
 }
 
 /**
@@ -214,15 +284,15 @@ void x86_64_tlb_shootdown(u64 pml4_phys, u64 va)
  * The idle task is QOS_IDLE and is installed as curcpu()->idle so sched() dispatches
  * it explicitly (never enqueued).  When no task is runnable the idle loop sleeps in
  * hlt and is woken by the reschedule IPI (arch_smp_reschedule, sent on enqueue).
- * Does not return.  (A per-CPU LAPIC timer for preempting a CPU-bound task ON the AP,
- * and TLB-shootdown IPIs for multi-threaded address spaces, are still to come.)
+ * Does not return.  A per-CPU LAPIC timer (x86_64_lapic_timer_start) gives the AP
+ * its own tick, so CPU-bound tasks on it are preempted like on the BSP.
  */
 void x86_64_ap_entry(u32 cpuid)
 {
 	kTask_t *idle;
 
-	x86_64_pcpu_install(cpuid);         /* GS_BASE -> g_pcpu[cpuid]; curcpu() valid */
-	x86_64_ap_load_gdt_tss(cpuid);      /* shared GDT + this CPU's TSS + the shared IDT */
+	x86_64_pcpu_install(cpuid);    /* GS_BASE -> g_pcpu[cpuid]; curcpu() valid */
+	x86_64_ap_load_gdt_tss(cpuid); /* shared GDT + this CPU's TSS + the shared IDT */
 
 	/* Every CPU has its own local APIC and must enable it itself: x2APIC mode +
 	 * the SVR software-enable bit, as the BSP does in x86_64_smp_init.  Without
@@ -255,6 +325,10 @@ void x86_64_ap_entry(u32 cpuid)
 	/* Advertise this CPU's run queue as a placement target (v2 load distribution):
 	 * sched_select_cpu() will now home freshly-runnable tasks here. */
 	cpu_rq(cpuid)->online = 1;
+
+	/* This CPU's own tick: preempts CPU-bound user tasks here (the PIT only
+	 * reaches the BSP).  Armed only now that the idle task is current. */
+	x86_64_lapic_timer_start();
 
 	for (;;)
 	{

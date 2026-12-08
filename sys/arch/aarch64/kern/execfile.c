@@ -990,7 +990,7 @@ int aarch64_wait4(int want_pid, int *status, int options)
 		/* Sleep until a child exits/stops or such a signal arrives (the
 		 * predicate re-checks under the scheduler lock: no lost wakeup), then
 		 * re-scan. */
-		sched_wait_child();
+		sched_wait_child(want_pid, options & WAIT4_WUNTRACED);
 	}
 }
 

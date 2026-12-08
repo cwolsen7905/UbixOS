@@ -191,6 +191,26 @@ static u32 tsc_ticks_due(void)
 	return n;
 }
 
+/**
+ * The calibrated TSC rate, for calibrating other timers against it.
+ *
+ * @return TSC ticks per second, or 0 before (or without) calibration.
+ */
+u64 x86_64_tsc_hz(void)
+{
+	return g_tsc_hz;
+}
+
+/**
+ * Read this CPU's time-stamp counter.
+ *
+ * @return the raw TSC value.
+ */
+u64 x86_64_rdtsc(void)
+{
+	return rdtsc64();
+}
+
 void irq_eoi(unsigned vector)
 {
 	unsigned irq = vector - IRQ_BASE;

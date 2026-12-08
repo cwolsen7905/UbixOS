@@ -835,7 +835,8 @@ int sys_wait4(struct thread *td, struct sys_wait4_args *args)
 			return (EINTR);
 		}
 
-		sched_wait_child(); /* the predicate re-checks under the scheduler lock: no lost wakeup */
+		/* The predicate re-checks under the scheduler lock: no lost wakeup. */
+		sched_wait_child(args->pid, args->options & WUNTRACED);
 	}
 
 	if (args->status)
