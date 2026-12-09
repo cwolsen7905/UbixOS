@@ -269,6 +269,10 @@ def resolve_phony(paths, by_out, memo):
 # ---------------------------------------------------------------- substitution
 
 
+# An absolute path containing a "/../" segment.
+_DOTDOT_PATH = re.compile(r"/[^\s'\";=]*/\.\./[^\s'\";=]*")
+
+
 class Subst:
     """Rewrite host paths to make variables; escape `$` for bmake."""
 
@@ -282,7 +286,26 @@ class Subst:
         # bmake ties each tblgen run to the rule that links that tblgen.
         self.pre_pairs = sorted(pre_pairs, key=lambda kv: -len(kv[1]))
 
+    def _fold(self, m):
+        """Normalize a "/../" path that resolves under a substituted root.
+
+        Paths in the build tree are left alone, so spellings such as
+        ./lib/../lib/clang stay byte-for-byte what the rule targets use.
+        """
+        p = m.group(0)
+        if p.startswith(self.build_dir + "/"):
+            return p
+        n = os.path.normpath(p)
+        if any(n == path or n.startswith(path + "/") for _, path in self.pairs):
+            return n
+        return p
+
     def text(self, s):
+        # Fold "dir/.." in absolute paths first: a tree configured with an
+        # unnormalized source root (.../tools/ports/llvm/../../..) would
+        # otherwise miss every substitution and bake host paths in.
+        if "/../" in s:
+            s = _DOTDOT_PATH.sub(self._fold, s)
         s = s.replace("$", "$$")
         for var, path in self.pairs:
             s = s.replace(path, "${" + var + "}")
