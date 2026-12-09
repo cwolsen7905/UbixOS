@@ -126,7 +126,7 @@ void aarch64_exception(u_int64_t kind, void *frame)
 			_current->td.frame = tf;
 			curcpu()->resched_pending = 0; /* this tick is the reschedule */
 			signal_check(tf);              /* deliver Ctrl-C etc. to a CPU-bound foreground task */
-			sched();                       /* preempt the user task — sched() also fires expired callouts */
+			sched();                       /* preempt the user task; also fires expired callouts */
 		}
 		else if (ticked)
 		{
