@@ -721,7 +721,7 @@ int sys_pidStatus(struct thread *td, struct sys_pidStatus_args *args)
  * lost concurrent updates — a forked child dropped off taskList, so its exit
  * was never reaped and its parent waited for SIGCHLD forever.
  *
- * @param want_pid  pid to collect, or -1 for any child
+ * @param want_pid  wait4's pid: -1 any child, > 0 that pid, 0 own process group, < -1 that group
  * @param options   WUNTRACED to also report a stopped child
  * @param wstatus   out: wait status of the collected child
  * @param have_child out: non-zero if a matching child exists at all
@@ -742,9 +742,7 @@ static kTask_t *wait_find_child(int want_pid, int options, int *wstatus, int *ha
 	spinLock(&schedulerSpinLock);
 	for (t = taskList; t != NULL; t = t->next)
 	{
-		if (t->parent != _current)
-			continue;
-		if (want_pid != -1 && (int)t->id != want_pid)
+		if (!sched_wait_pid_match(t, _current, want_pid))
 			continue;
 		*have_child = 1;
 		/*

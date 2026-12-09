@@ -188,11 +188,12 @@ void irq_eoi(unsigned vector);
 void irq_unmask(unsigned irq);   /* unmask one PIC line (0..15) */
 int x86_64_irq(unsigned vector); /* called from the common ISR path for vec >= 32; 1 if timer tick */
 u64 timer_ticks(void);
-u64 x86_64_tsc_hz(void);             /* calibrated TSC ticks/second (0 = uncalibrated) */
-u64 x86_64_rdtsc(void);              /* raw TSC read */
-void x86_64_lapic_timer_start(void); /* smp.c: start this AP's 100 Hz LAPIC tick */
-void x86_64_lapic_eoi(void);         /* smp.c: x2APIC end-of-interrupt */
-#define APIC_TIMER_VECTOR 0xFB       /* per-AP LAPIC timer tick (isr_apictimer) */
+u64 x86_64_tsc_hz(void);            /* calibrated TSC ticks/second (0 = uncalibrated) */
+u64 x86_64_rdtsc(void);             /* raw TSC read */
+int x86_64_lapic_timer_start(void); /* smp.c: arm this AP's 100 Hz LAPIC tick (0 = rate unknown) */
+void x86_64_lapic_timer_init(void); /* smp.c: BSP measures the LAPIC rate, APs then arm */
+void x86_64_lapic_eoi(void);        /* smp.c: x2APIC end-of-interrupt */
+#define APIC_TIMER_VECTOR 0xFB      /* per-AP LAPIC timer tick (isr_apictimer) */
 
 /* boot/main.c — the 64-bit C entry (called from start.S). */
 void kmain_x86_64(u32 mb_magic, u32 mb_info);

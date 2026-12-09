@@ -254,6 +254,34 @@ uintptr_t vmm_find_free_pages_contig(u_int32_t count, pidType pid)
 	return 0;
 }
 
+/**
+ * Add @adjustment to frame @idx's COW count; free the frame when it reaches 0.
+ *
+ * Caller holds g_vmm_spin_lock.  A count that goes negative means one more
+ * release than there were mappers (a double release); it is logged with the
+ * frame, the count and the releasing caller, so the culprit can be found.
+ *
+ * @param caller  return address of the public entry point, for the log line.
+ */
+static void cow_adjust_locked(u_int32_t idx, int adjustment, void *caller)
+{
+	vmmMemoryMap[idx].cowCounter += adjustment;
+	if (vmmMemoryMap[idx].cowCounter > 0)
+		return;
+	if (vmmMemoryMap[idx].cowCounter < 0)
+		kprintf("vmm: COW count of frame 0x%lX went negative (%d, adj %d) from %p, pid %d\n",
+		        (unsigned long)vmmMemoryMap[idx].pageAddr,
+		        vmmMemoryMap[idx].cowCounter,
+		        adjustment,
+		        caller,
+		        vmmMemoryMap[idx].pid);
+	vmmMemoryMap[idx].cowCounter = 0;
+	vmmMemoryMap[idx].pid = vmmID;
+	vmmMemoryMap[idx].status = memAvail;
+	g_free_pages++;
+	systemVitals->freePages = g_free_pages;
+}
+
 /************************************************************************
 
  Function: int free_page(u_int32_t pageAddr);
@@ -282,7 +310,9 @@ int free_page(uintptr_t page_addr)
 		return (-1);
 	}
 
-	/* Check If Page COW Is Greater Then 0 If It Is Dec It If Not Free It */
+	/* A shared (COW) page drops one reference; an unshared one is freed.  Both
+	 * the test and the decrement happen under one hold of the lock: testing,
+	 * unlocking, then decrementing let two CPUs act on the same stale count. */
 	spinLock(&g_vmm_spin_lock);
 	if (vmmMemoryMap[page_index].cowCounter == 0)
 	{
@@ -292,14 +322,12 @@ int free_page(uintptr_t page_addr)
 		vmmMemoryMap[page_index].pid = -2;
 		g_free_pages++;
 		systemVitals->freePages = g_free_pages;
-		spinUnlock(&g_vmm_spin_lock);
 	}
 	else
 	{
-		spinUnlock(&g_vmm_spin_lock);
-		/* Adjust The COW Counter */
-		adjust_cow_counter(vmmMemoryMap[page_index].pageAddr, -1);
+		cow_adjust_locked(page_index, -1, __builtin_return_address(0));
 	}
+	spinUnlock(&g_vmm_spin_lock);
 
 	/* Return */
 	return (0);
@@ -334,24 +362,7 @@ int adjust_cow_counter(uintptr_t base_addr, int adjustment)
 	}
 
 	spinLock(&g_vmm_spin_lock);
-	/* Adjust COW Counter */
-	vmmMemoryMap[vmm_memory_map_index].cowCounter += adjustment;
-
-	if (vmmMemoryMap[vmm_memory_map_index].cowCounter <= 0)
-	{
-
-		if (vmmMemoryMap[vmm_memory_map_index].cowCounter < 0)
-		{
-			kprintf("ERROR: Why is COW less than 0");
-		}
-
-		vmmMemoryMap[vmm_memory_map_index].cowCounter = 0;
-		vmmMemoryMap[vmm_memory_map_index].pid = vmmID;
-		vmmMemoryMap[vmm_memory_map_index].status = memAvail;
-		g_free_pages++;
-		systemVitals->freePages = g_free_pages;
-	}
-
+	cow_adjust_locked(vmm_memory_map_index, adjustment, __builtin_return_address(0));
 	spinUnlock(&g_vmm_spin_lock);
 	/* Return */
 	return (0);

@@ -334,7 +334,9 @@ void x86_64_map_user_page_shared(u64 pml4_phys, u64 va, u64 phys)
  * reference to the old frame (the COW counter; the frame is freed at the last
  * sharer).  A write fault on a page that is NOT PTE_COW is a genuine access
  * violation — left for the caller (SIGSEGV / task kill).  Mirrors aarch64's
- * pmap_cow_fault + i386's vmm_page_fault COW path.
+ * pmap_cow_fault + i386's vmm_page_fault COW path.  Safe against sibling threads
+ * faulting the same page at once: the PTE is swapped in with a compare-and-swap,
+ * so exactly one copy is installed and the old frame loses exactly one reference.
  *
  * @return 0 if it was a COW page and was resolved (retry the write); -1 otherwise.
  */
@@ -361,8 +363,16 @@ int x86_64_cow_fault(u64 pml4_phys, u64 va, int pid)
 	pte_slot = &t[(va >> 12) & 0x1FF];
 	pte = *pte_slot;
 
-	if ((pte & PTE_P) == 0 || (pte & (PTE_COW | PTE_SHARED)) == 0)
-		return -1; /* not shared → a real write to a read-only page */
+	if ((pte & PTE_P) == 0)
+		return -1;
+	if ((pte & (PTE_COW | PTE_SHARED)) == 0)
+	{
+		/* Not shared: a genuine write to a read-only page, or a sibling thread
+		 * already resolved this same COW fault, leaving the PTE private and
+		 * writable.  Then this fault is stale: succeed and let the write retry.
+		 * PTE_US too: a write to a kernel-only page must still fail, not loop. */
+		return ((pte & (PTE_RW | PTE_US)) == (PTE_RW | PTE_US)) ? 0 : -1;
+	}
 
 	old = pte & PTE_ADDR_MASK;
 	neu = vmm_find_free_page(pid);
@@ -370,9 +380,20 @@ int x86_64_cow_fault(u64 pml4_phys, u64 va, int pid)
 		return -1; /* out of memory → caller terminates the task */
 	memcpy(P2V(neu), P2V(old), PAGE_SIZE);
 
-	/* Private writable copy: same flags, but writable and no longer shared. */
+	/* Private writable copy: same flags, but writable and no longer shared.
+	 * Install it only if the PTE is still the shared one we copied from: two
+	 * threads of one process can take this fault on the same page on two CPUs.
+	 * Without the compare-and-swap both installed a copy (leaking the first)
+	 * and both dropped a reference to the old frame (freeing it while another
+	 * process still mapped it, then driving its COW count negative).  The
+	 * loser frees its copy and retries the write on the winner's page. */
 	attrs = (pte & ~PTE_ADDR_MASK & ~(u64)(PTE_COW | PTE_SHARED)) | PTE_RW;
-	*pte_slot = (neu & PTE_ADDR_MASK) | attrs;
+	if (!__atomic_compare_exchange_n(
+	        pte_slot, &pte, (neu & PTE_ADDR_MASK) | attrs, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+	{
+		free_page((uintptr_t)neu);
+		return 0;
+	}
 	x86_64_tlb_shootdown(pml4_phys, va); /* local invlpg + flush a sibling thread still on the old RO copy */
 
 	/* Release this writer's hold on the old frame: a file-cache page drops a cache

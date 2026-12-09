@@ -64,6 +64,13 @@
 #define AGING_INTERVAL 10
 #define AGING_STARVE 40
 
+/* Callout backstop: if the BSP has not run the callout wheel for this many ticks
+ * (it is stuck in a long syscall; the kernel is not preemptible), any CPU that
+ * enters sched() runs it instead, so timed sleeps on every CPU still wake. */
+#define CALLOUT_STALE_TICKS 2
+
+static u_int32_t g_callout_last; /* sysTicks when the callout wheel last ran (schedulerSpinLock) */
+
 /**
  * Map a priority band to its time-slice length (in scheduler ticks).
  */
@@ -225,7 +232,9 @@ static void sched_common(int preheld)
 	 * CPU-bound task pegging a secondary, that core re-walked the entire task
 	 * list every 10 ms tick for zero benefit: pure SMP overhead).  The BSP ticks
 	 * at the same 100 Hz, so gating maintenance there loses no responsiveness —
-	 * secondaries go straight to their own run-queue dispatch below. */
+	 * secondaries go straight to their own run-queue dispatch below.  The one
+	 * exception is the callout wheel: it has a backstop (CALLOUT_STALE_TICKS)
+	 * so a BSP stuck in a long syscall cannot delay timed sleeps everywhere. */
 	int do_maintenance =
 #if defined(__i386__) || defined(__aarch64__) || defined(__x86_64__)
 	    (curcpu()->cpuid == 0);
@@ -278,8 +287,19 @@ static void sched_common(int preheld)
 	 * (sched_wait_event_timeout arms one per timed sleep; lwIP protocol timers
 	 * ride these via tcpip_thread).  O(1) — only the expiry-sorted list head is
 	 * inspected.  Runs under schedulerSpinLock; callbacks re-enqueue tasks. --- */
-	if (do_maintenance)
-		callout_run_expired(systemVitals->sysTicks);
+	{
+		u_int32_t now = systemVitals->sysTicks;
+
+		/* The BSP runs the wheel every pass; another CPU only when the BSP has
+		 * fallen CALLOUT_STALE_TICKS behind (a long syscall on the BSP must not
+		 * delay every CPU's timed sleeps).  g_callout_last is read and written
+		 * under schedulerSpinLock, like the wheel itself. */
+		if (do_maintenance || now - g_callout_last >= CALLOUT_STALE_TICKS)
+		{
+			g_callout_last = now;
+			callout_run_expired(now);
+		}
+	}
 
 	/* --- Phase 2: dead-task cleanup (separate from dispatch) --- */
 	t = do_maintenance ? taskList : 0x0;

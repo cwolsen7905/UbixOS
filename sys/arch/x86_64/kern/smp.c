@@ -63,9 +63,11 @@ extern u8 ap_trampoline_end[];
 
 static u64 g_kernel_cr3; /* the kernel PML4 the APs run on (captured at init) */
 
-/* LAPIC timer counts per 10 ms tick, measured once (first AP) against the TSC and
- * shared: every LAPIC in the machine runs off the same bus clock. */
-static u32 g_lapic_tick_count;
+/* LAPIC timer counts per 10 ms tick, measured once on the BSP against the TSC
+ * (x86_64_lapic_timer_init) and shared: every LAPIC runs off the same bus clock.
+ * 0 until measured; an AP arms its timer the first time it sees it non-zero. */
+static volatile u32 g_lapic_tick_count;
+static int g_smp_aps_online; /* APs started by x86_64_smp_init (0 = BSP only) */
 
 static u64 rdmsr64(u32 msr)
 {
@@ -155,27 +157,52 @@ static u32 lapic_timer_calibrate(void)
 }
 
 /**
- * Start this AP's periodic 100 Hz LAPIC timer (vector APIC_TIMER_VECTOR).
+ * Measure the LAPIC timer rate on the BSP and let the APs arm their timers.
  *
- * Only the BSP gets the PIT (IRQ0), so without this an AP never took a timer
- * interrupt: a CPU-bound user task on it was never preempted, never charged a
- * time slice and never saw a signal, so it could not even be killed (schedlat's
- * CPU hogs wedged x86_64 -smp 2).  The tick handler (idt.c) charges the tick and
- * preempts ring 3 exactly as IRQ0 does on the BSP; global timekeeping (sysTicks,
- * callouts) stays on the BSP.
+ * Call once, after x86_64_tsc_calibrate(): the APs are started (x86_64_smp_init)
+ * before the TSC is calibrated, so an AP cannot measure the rate itself.  The
+ * BSP measures it on its own LAPIC (left stopped and masked; the BSP keeps
+ * ticking off the PIT), publishes it, then sends the reschedule IPI so every
+ * idle AP leaves hlt and arms its timer (x86_64_ap_entry).
  */
-void x86_64_lapic_timer_start(void)
+void x86_64_lapic_timer_init(void)
 {
-	if (g_lapic_tick_count == 0)
-		g_lapic_tick_count = lapic_timer_calibrate();
-	if (g_lapic_tick_count == 0)
+	u32 n;
+
+	if (g_smp_aps_online == 0)
+		return; /* no APs: the BSP's PIT is the only tick */
+	n = lapic_timer_calibrate();
+	if (n == 0)
 	{
-		kprintf("smp: cpu%u: no TSC calibration, LAPIC timer not started\n", curcpu()->cpuid);
+		kprintf("smp: TSC not calibrated; AP LAPIC timers not started\n");
 		return;
 	}
+	__atomic_store_n(&g_lapic_tick_count, n, __ATOMIC_RELEASE);
+	kprintf("smp: LAPIC timer %u counts per tick; arming %d AP(s)\n", n, g_smp_aps_online);
+	arch_smp_reschedule();
+}
+
+/**
+ * Start this AP's periodic 100 Hz LAPIC timer (vector APIC_TIMER_VECTOR).
+ *
+ * Only the BSP gets the PIT (IRQ0), so without this an AP never takes a timer
+ * interrupt: a CPU-bound user task on it is never preempted, never charged a
+ * time slice and never sees a signal.  The tick handler (idt.c) charges the
+ * tick and preempts ring 3 exactly as IRQ0 does on the BSP; global timekeeping
+ * (sysTicks, callouts) stays on the BSP.
+ *
+ * @return 1 if the timer was armed, 0 if the rate is not measured yet.
+ */
+int x86_64_lapic_timer_start(void)
+{
+	u32 n = __atomic_load_n(&g_lapic_tick_count, __ATOMIC_ACQUIRE);
+
+	if (n == 0)
+		return 0;
 	wrmsr64(MSR_X2APIC_TMR_DIV, TMR_DIV_16);
 	wrmsr64(MSR_X2APIC_LVT_TIMER, LVT_PERIODIC | APIC_TIMER_VECTOR);
-	wrmsr64(MSR_X2APIC_TMR_INIT, g_lapic_tick_count);
+	wrmsr64(MSR_X2APIC_TMR_INIT, n);
+	return 1;
 }
 
 /**
@@ -290,6 +317,7 @@ void x86_64_tlb_shootdown(u64 pml4_phys, u64 va)
 void x86_64_ap_entry(u32 cpuid)
 {
 	kTask_t *idle;
+	int timer_armed = 0;
 
 	x86_64_pcpu_install(cpuid);    /* GS_BASE -> g_pcpu[cpuid]; curcpu() valid */
 	x86_64_ap_load_gdt_tss(cpuid); /* shared GDT + this CPU's TSS + the shared IDT */
@@ -326,12 +354,14 @@ void x86_64_ap_entry(u32 cpuid)
 	 * sched_select_cpu() will now home freshly-runnable tasks here. */
 	cpu_rq(cpuid)->online = 1;
 
-	/* This CPU's own tick: preempts CPU-bound user tasks here (the PIT only
-	 * reaches the BSP).  Armed only now that the idle task is current. */
-	x86_64_lapic_timer_start();
-
 	for (;;)
 	{
+		/* This CPU's own tick: preempts CPU-bound user tasks here (the PIT only
+		 * reaches the BSP).  The BSP measures the rate after this AP is up
+		 * (x86_64_lapic_timer_init) and IPIs us; arm on the first pass after. */
+		if (!timer_armed)
+			timer_armed = x86_64_lapic_timer_start();
+
 		sched(); /* pull + run a ready task; returns here when only idle is runnable */
 
 		/* Idle: sleep in hlt until a reschedule IPI (from another CPU enqueuing work)
@@ -456,5 +486,6 @@ int x86_64_smp_init(void)
 	}
 
 	kprintf("smp: %d AP(s) online (+ BSP)\n", online);
+	g_smp_aps_online = online;
 	return online;
 }
