@@ -239,7 +239,10 @@ extern "C"
 	void sched_wakeup(kTask_t *t);                /* RUNNING — unblocked, back to work */
 	void sched_stop(kTask_t *t, int sig);         /* STOPPED — suspended by signal     */
 	void sched_reparent_children(kTask_t *dying); /* orphans -> init (pid 1) at exit */
-	void sched_wait_child(void);                  /* wait4: sleep until a child exits/stops or a signal */
+	/* wait4: sleep until that child exits (stops if untraced) or a signal */
+	void sched_wait_child(int want_pid, int untraced);
+	/* wait4: is t a child of self that wait4(want_pid) asks about (-1, pid, 0, -pgrp)? */
+	int sched_wait_pid_match(const kTask_t *t, const kTask_t *self, int want_pid);
 	int md_task_kstack(kTask_t *t, uintptr_t *pcs, int max); /* arch: saved kernel return addresses */
 	int signal_interrupts_wait(struct thread *td);           /* sys/posix/signal.c */
 	void sched_zombie(kTask_t *t);                           /* ZOMBIE  — exited, awaiting wait() */

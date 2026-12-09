@@ -53,6 +53,7 @@ extern void isr_syscall(void);   /* isr.S — the int 0x80 (vector 128) entry */
 extern void isr_syscall81(void); /* isr.S — the int 0x81 (vector 129) native-ABI entry */
 extern void isr_resched(void);   /* isr.S — reschedule IPI (vector 0xFD): EOI + iretq */
 extern void isr_tlbflush(void);  /* isr.S — TLB-shootdown IPI (vector 0xFC): invlpg + ack + EOI */
+extern void isr_apictimer(void); /* isr.S — per-AP LAPIC timer tick (vector 0xFB) */
 
 #define IDT_GATE_USER 0xEE /* present, DPL3, 64-bit interrupt gate (ring 3 may invoke) */
 
@@ -82,6 +83,8 @@ void idt_init(void)
 	idt_set_gate(0xFD, (void *)isr_resched, IDT_GATE_INT);
 	/* Vector 0xFC: the SMP TLB-shootdown IPI (DPL0 — kernel/IPI only). */
 	idt_set_gate(0xFC, (void *)isr_tlbflush, IDT_GATE_INT);
+	/* Vector 0xFB: an AP's LAPIC timer tick (DPL0). */
+	idt_set_gate(APIC_TIMER_VECTOR, (void *)isr_apictimer, IDT_GATE_INT);
 
 	g_idt_ptr.limit = (u16)(sizeof(g_idt) - 1);
 	g_idt_ptr.base = (u64)&g_idt[0];
@@ -175,7 +178,9 @@ void x86_64_exception(struct x86_64_trapframe *tf)
 		return;
 	}
 
-	/* Vectors 32..47 are hardware IRQs (PIC-remapped) — handle + EOI, then IRETQ. */
+	/* Vectors 32..47 are hardware IRQs (PIC-remapped) — handle + EOI, then IRETQ.
+	 * Vector 0xFB is an AP's own LAPIC timer: the same tick, minus the global
+	 * timekeeping the BSP's PIT does. */
 	if (tf->vector >= 32)
 	{
 		int ticked;
@@ -183,7 +188,15 @@ void x86_64_exception(struct x86_64_trapframe *tf)
 		/* spinLock must not yield from here: a switch before the EOI leaves the
 		 * vector in service on this CPU (see spinLock in ksupport.c). */
 		curcpu()->irq_depth++;
-		ticked = x86_64_irq((unsigned)tf->vector);
+		if (tf->vector == APIC_TIMER_VECTOR)
+		{
+			extern void sched_account_tick(void);
+			sched_account_tick();
+			x86_64_lapic_eoi();
+			ticked = 1;
+		}
+		else
+			ticked = x86_64_irq((unsigned)tf->vector);
 		curcpu()->irq_depth--;
 
 		/* Preemptive scheduling: a timer tick (IRQ0) that interrupted a *user*
@@ -199,8 +212,17 @@ void x86_64_exception(struct x86_64_trapframe *tf)
 		{
 			extern void signal_check(struct trapframe * frame);
 			_current->td.frame = (struct trapframe *)tf;
+			curcpu()->resched_pending = 0; /* this tick is the reschedule */
 			signal_check((struct trapframe *)tf);
 			sched();
+		}
+		else if (ticked)
+		{
+			/* A tick that landed in ring 0 cannot switch here (the kernel is not
+			 * preemptible yet), but it must not be lost: it used to be dropped,
+			 * so a task living in syscalls was never charged its time slice.  The
+			 * next syscall return to ring 3 runs it (x86_64_syscall_return). */
+			curcpu()->resched_pending = 1;
 		}
 		return;
 	}

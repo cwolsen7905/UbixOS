@@ -64,6 +64,13 @@
 #define AGING_INTERVAL 10
 #define AGING_STARVE 40
 
+/* Callout backstop: if the BSP has not run the callout wheel for this many ticks
+ * (it is stuck in a long syscall; the kernel is not preemptible), any CPU that
+ * enters sched() runs it instead, so timed sleeps on every CPU still wake. */
+#define CALLOUT_STALE_TICKS 2
+
+static u_int32_t g_callout_last; /* sysTicks when the callout wheel last ran (schedulerSpinLock) */
+
 /**
  * Map a priority band to its time-slice length (in scheduler ticks).
  */
@@ -217,7 +224,26 @@ static void sched_common(int preheld)
 	if (_current != NULL && !_current->on_cpu)
 		_current->on_cpu = 1;
 
+	/* --- Global maintenance: BSP only. ---
+	 * The aging scan, the balancer, the callout wheel, and the zombie reaper all
+	 * operate on GLOBAL state (taskList, the callout list) under the one global
+	 * schedulerSpinLock — running them from every CPU's sched() did the same
+	 * work N× as often while serializing all cores through the lock (with a
+	 * CPU-bound task pegging a secondary, that core re-walked the entire task
+	 * list every 10 ms tick for zero benefit: pure SMP overhead).  The BSP ticks
+	 * at the same 100 Hz, so gating maintenance there loses no responsiveness —
+	 * secondaries go straight to their own run-queue dispatch below.  The one
+	 * exception is the callout wheel: it has a backstop (CALLOUT_STALE_TICKS)
+	 * so a BSP stuck in a long syscall cannot delay timed sleeps everywhere. */
+	int do_maintenance =
+#if defined(__i386__) || defined(__aarch64__) || defined(__x86_64__)
+	    (curcpu()->cpuid == 0);
+#else
+	    1;
+#endif
+
 	/* --- Phase 3.4: starvation aging — scan every ~50 ms --- */
+	if (do_maintenance)
 	{
 		static u_int32_t aging_last = 0;
 		u_int32_t now = systemVitals->sysTicks;
@@ -254,16 +280,29 @@ static void sched_common(int preheld)
 	 * BSP-only + rate-limited internally; a no-op under the global-queue flag.  Guarded
 	 * by a boot warm-up + a kernel-thread skip so it only moves steady-state CPU-bound
 	 * user work (the DOOMs), never the compositor mid-startup. --- */
-	sched_balance_locked();
+	if (do_maintenance)
+		sched_balance_locked();
 
 	/* --- Timed-sleep / timer expiry: fire any callouts whose deadline elapsed
 	 * (sched_wait_event_timeout arms one per timed sleep; lwIP protocol timers
 	 * ride these via tcpip_thread).  O(1) — only the expiry-sorted list head is
 	 * inspected.  Runs under schedulerSpinLock; callbacks re-enqueue tasks. --- */
-	callout_run_expired(systemVitals->sysTicks);
+	{
+		u_int32_t now = systemVitals->sysTicks;
+
+		/* The BSP runs the wheel every pass; another CPU only when the BSP has
+		 * fallen CALLOUT_STALE_TICKS behind (a long syscall on the BSP must not
+		 * delay every CPU's timed sleeps).  g_callout_last is read and written
+		 * under schedulerSpinLock, like the wheel itself. */
+		if (do_maintenance || now - g_callout_last >= CALLOUT_STALE_TICKS)
+		{
+			g_callout_last = now;
+			callout_run_expired(now);
+		}
+	}
 
 	/* --- Phase 2: dead-task cleanup (separate from dispatch) --- */
-	t = taskList;
+	t = do_maintenance ? taskList : 0x0;
 	while (t != 0x0)
 	{
 		/* A task still marked on-CPU is running or mid-switch: its kernel stack
@@ -392,31 +431,49 @@ static void sched_common(int preheld)
 			_current->quantum--;
 		if (_current->quantum > 0)
 		{
-			spinUnlock(&schedulerSpinLock);
-			if (!preheld)
-				restore_flags(flags);
-			SCHED_STAT(2);
-			return;
-		}
+			/* Mid-quantum priority preemption: if a STRICTLY higher-priority task
+			 * is ready on this CPU's queue (an I/O wakeup or a cross-CPU resched
+			 * IPI landed it there), switch now instead of letting it wait out the
+			 * rest of this slice — up to 60 ms for a Normal-band hog, which is the
+			 * wakeup latency that starved interactive/audio daemons sharing a core
+			 * with a CPU-bound app.  The preempted task keeps its unspent quantum
+			 * (no decay — it did not burn a full slice) and resumes it later. */
+			struct runqueue *myrq = this_rq();
+			int top = myrq->ready_mask ? (31 - __builtin_clz(myrq->ready_mask)) : -1;
 
-		/* Quantum expired — apply priority adjustments before re-enqueue. */
-		if (_current->boost_quanta > 0)
-		{
-			/* I/O boost is still active: count down. */
-			_current->boost_quanta--;
-			if (_current->boost_quanta == 0)
-				/* Boost expired: drop back to the QoS floor. */
-				_current->priority = _current->base_priority;
+			if (top <= (int)pri)
+			{
+				spinUnlock(&schedulerSpinLock);
+				if (!preheld)
+					restore_flags(flags);
+				SCHED_STAT(2);
+				return;
+			}
+			_current->state = READY;
+			rq_enqueue_locked(_current);
 		}
-		else if (_current->priority > _current->base_priority)
+		else
 		{
-			/* CPU-bound decay: −2 per expired quantum (floor: base_priority). */
-			u_int8_t decayed = (u_int8_t)(_current->priority - 2);
-			_current->priority = (decayed > _current->base_priority) ? decayed : _current->base_priority;
+			/* Quantum expired — apply priority adjustments before re-enqueue. */
+			if (_current->boost_quanta > 0)
+			{
+				/* I/O boost is still active: count down. */
+				_current->boost_quanta--;
+				if (_current->boost_quanta == 0)
+					/* Boost expired: drop back to the QoS floor. */
+					_current->priority = _current->base_priority;
+			}
+			else if (_current->priority > _current->base_priority)
+			{
+				/* CPU-bound decay: −2 per expired quantum (floor: base_priority). */
+				u_int8_t decayed = (u_int8_t)(_current->priority - 2);
+				_current->priority =
+				    (decayed > _current->base_priority) ? decayed : _current->base_priority;
+			}
+			_current->quantum = quantum_for_priority(_current->priority);
+			_current->state = READY;
+			rq_enqueue_locked(_current);
 		}
-		_current->quantum = quantum_for_priority(_current->priority);
-		_current->state = READY;
-		rq_enqueue_locked(_current);
 	}
 
 	struct runqueue *rq = this_rq(); /* this CPU's run queue (g_rq[0] when flag 0) */

@@ -832,7 +832,7 @@ static int aarch64_exec_replace_elf(struct exec_args *ea)
 }
 
 /**
- * Scan the current task's children for an exited one (any if @want_pid == -1);
+ * Scan the current task's children for an exited one (@want_pid as wait4: -1 any, 0 own group, < -1 that group);
  * if found, collect it (splice from taskList and the pid hash, decrement the
  * child count) and return it; the caller then owns it, reads it and frees it
  * with sched_free_task.  Runs under schedulerSpinLock: taskList is shared with
@@ -856,9 +856,7 @@ static kTask_t *find_and_reap_child(int want_pid, int *have_child)
 	spinLock(&schedulerSpinLock);
 	for (t = taskList; t != NULL; t = t->next)
 	{
-		if (t->parent != _current)
-			continue;
-		if (want_pid != -1 && (int)t->id != want_pid)
+		if (!sched_wait_pid_match(t, _current, want_pid))
 			continue;
 		*have_child = 1;
 		/* Never collect a child still marked on-CPU: endTask sets ZOMBIE before
@@ -889,7 +887,7 @@ static kTask_t *find_and_reap_child(int want_pid, int *have_child)
 }
 
 /**
- * wait4(@want_pid, @status, @options): reap a child (any if @want_pid == -1).
+ * wait4(@want_pid, @status, @options): reap a child (@want_pid as wait4: -1 any, 0 own group, < -1 that group).
  * With WNOHANG set in @options, return 0 immediately if no child has exited yet
  * (waitpid(..., WNOHANG) — used by the GUI terminal to poll its shell without
  * blocking its render loop).  Otherwise block: sleep in the WAIT state (off the
@@ -917,9 +915,7 @@ static kTask_t *find_stopped_child(int want_pid)
 	spinLock(&schedulerSpinLock);
 	for (t = taskList; t != NULL; t = t->next)
 	{
-		if (t->parent != _current)
-			continue;
-		if (want_pid != -1 && (int)t->id != want_pid)
+		if (!sched_wait_pid_match(t, _current, want_pid))
 			continue;
 		if (t->state == STOPPED && t->t_stopped_sig != 0)
 		{
@@ -990,7 +986,7 @@ int aarch64_wait4(int want_pid, int *status, int options)
 		/* Sleep until a child exits/stops or such a signal arrives (the
 		 * predicate re-checks under the scheduler lock: no lost wakeup), then
 		 * re-scan. */
-		sched_wait_child();
+		sched_wait_child(want_pid, options & WAIT4_WUNTRACED);
 	}
 }
 

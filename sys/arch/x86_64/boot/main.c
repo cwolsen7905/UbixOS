@@ -101,6 +101,7 @@ void kmain_x86_64(u32 mb_magic, u32 mb_info)
 		extern void x86_64_tsc_calibrate(void);
 		x86_64_tsc_calibrate(); /* TSC clock source: uptime + lost-tick catch-up */
 	}
+	x86_64_lapic_timer_init(); /* the APs' own ticks need the TSC rate: arm them now */
 
 	/* Verify the timer IRQ fires: print the first 3 one-second marks. */
 	{

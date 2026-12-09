@@ -334,7 +334,9 @@ void x86_64_map_user_page_shared(u64 pml4_phys, u64 va, u64 phys)
  * reference to the old frame (the COW counter; the frame is freed at the last
  * sharer).  A write fault on a page that is NOT PTE_COW is a genuine access
  * violation — left for the caller (SIGSEGV / task kill).  Mirrors aarch64's
- * pmap_cow_fault + i386's vmm_page_fault COW path.
+ * pmap_cow_fault + i386's vmm_page_fault COW path.  Safe against sibling threads
+ * faulting the same page at once: the PTE is swapped in with a compare-and-swap,
+ * so exactly one copy is installed and the old frame loses exactly one reference.
  *
  * @return 0 if it was a COW page and was resolved (retry the write); -1 otherwise.
  */
@@ -361,8 +363,16 @@ int x86_64_cow_fault(u64 pml4_phys, u64 va, int pid)
 	pte_slot = &t[(va >> 12) & 0x1FF];
 	pte = *pte_slot;
 
-	if ((pte & PTE_P) == 0 || (pte & (PTE_COW | PTE_SHARED)) == 0)
-		return -1; /* not shared → a real write to a read-only page */
+	if ((pte & PTE_P) == 0)
+		return -1;
+	if ((pte & (PTE_COW | PTE_SHARED)) == 0)
+	{
+		/* Not shared: a genuine write to a read-only page, or a sibling thread
+		 * already resolved this same COW fault, leaving the PTE private and
+		 * writable.  Then this fault is stale: succeed and let the write retry.
+		 * PTE_US too: a write to a kernel-only page must still fail, not loop. */
+		return ((pte & (PTE_RW | PTE_US)) == (PTE_RW | PTE_US)) ? 0 : -1;
+	}
 
 	old = pte & PTE_ADDR_MASK;
 	neu = vmm_find_free_page(pid);
@@ -370,9 +380,20 @@ int x86_64_cow_fault(u64 pml4_phys, u64 va, int pid)
 		return -1; /* out of memory → caller terminates the task */
 	memcpy(P2V(neu), P2V(old), PAGE_SIZE);
 
-	/* Private writable copy: same flags, but writable and no longer shared. */
+	/* Private writable copy: same flags, but writable and no longer shared.
+	 * Install it only if the PTE is still the shared one we copied from: two
+	 * threads of one process can take this fault on the same page on two CPUs.
+	 * Without the compare-and-swap both installed a copy (leaking the first)
+	 * and both dropped a reference to the old frame (freeing it while another
+	 * process still mapped it, then driving its COW count negative).  The
+	 * loser frees its copy and retries the write on the winner's page. */
 	attrs = (pte & ~PTE_ADDR_MASK & ~(u64)(PTE_COW | PTE_SHARED)) | PTE_RW;
-	*pte_slot = (neu & PTE_ADDR_MASK) | attrs;
+	if (!__atomic_compare_exchange_n(
+	        pte_slot, &pte, (neu & PTE_ADDR_MASK) | attrs, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+	{
+		free_page((uintptr_t)neu);
+		return 0;
+	}
 	x86_64_tlb_shootdown(pml4_phys, va); /* local invlpg + flush a sibling thread still on the old RO copy */
 
 	/* Release this writer's hold on the old frame: a file-cache page drops a cache
@@ -743,6 +764,32 @@ static int x86_64_console_placeholder_fd(int fd)
 }
 
 /**
+ * Run the work owed on a syscall's way back to ring 3: a deferred reschedule,
+ * then signal delivery.
+ *
+ * A timer tick that arrived while this CPU was in ring 0 set resched_pending
+ * instead of switching (the kernel is not preemptible).  A syscall return is a
+ * safe switch point, like a voluntary sched_yield(): sched() charges the
+ * deferred tick to the time slice and lets a higher-priority ready task run.
+ * Signals are checked after, against whatever task resumes here.
+ *
+ * @param tf  the syscall's trapframe (already recorded in _current->td.frame).
+ */
+static void x86_64_syscall_return(struct x86_64_trapframe *tf)
+{
+	extern void signal_check(struct trapframe * frame);
+
+	if (curcpu()->resched_pending)
+	{
+		curcpu()->resched_pending = 0;
+		sched();
+	}
+	/* Deliver any pending signal (rewrites tf to enter the handler; the
+	 * handler's magic-return faults into sys_sigreturn). */
+	signal_check((struct trapframe *)tf);
+}
+
+/**
  * Service a ring-3 `int $0x80`.  Bring-up calls only: write (to the serial
  * console) and exit.  Args follow the SysV order in the trapframe: rax = nr,
  * rdi/rsi/rdx = arg0/1/2.  exit terminates the calling task and schedules away,
@@ -868,9 +915,7 @@ void x86_64_syscall(struct x86_64_trapframe *tf)
 	/* Renumber a kernel (FreeBSD) -errno for libc (W-009 bridge). */
 	tf->rax = (u64)errno_to_user((register_t)tf->rax);
 
-	/* On the way back to ring 3, deliver any pending signal (rewrites tf to enter
-	 * the handler; the handler's magic-return faults into sys_sigreturn). */
-	signal_check((struct trapframe *)tf);
+	x86_64_syscall_return(tf);
 }
 
 /* Native (int $0x81) syscall numbers — the UbixOS-native ABI (lib/ubix_api).
@@ -976,7 +1021,7 @@ void x86_64_native_syscall(struct x86_64_trapframe *tf)
 	}
 
 	tf->rax = (u64)errno_to_user((register_t)tf->rax); /* W-009 bridge */
-	signal_check((struct trapframe *)tf);
+	x86_64_syscall_return(tf);
 }
 
 /**

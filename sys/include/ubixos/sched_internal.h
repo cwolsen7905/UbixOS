@@ -107,6 +107,16 @@ extern volatile u_int32_t g_sched_stat[SCHED_MAX_CPUS][6];
 	            * the idle band, never migrate when the donor has a single busy task, and respect                  \
 	            * on_cpu.  Placement still spreads load at first-enqueue via sched_select_cpu(). */
 
+/* Wake-time rescue (rq_enqueue_locked): re-home a waking task to an idle core when
+ * its home core is busy with a sustained CPU hog.  The on-device slow-boot serial
+ * trace showed the failure it heals: the whole desktop cohort homed to one core
+ * with the other near-idle, and (balancer disabled, homes sticky) nothing ever
+ * corrected it.  The trigger is deliberately conservative — only when the home CPU
+ * was running non-idle work at the last tick boundary (a sustained hog; an MPI
+ * partner that blocks within microseconds samples as idle) AND the target is idle
+ * with an empty queue — so transient request/response exchanges don't scatter. */
+#define SCHED_WAKE_RESCUE 1
+
 /* Per-task migration cooldown (scheduler ticks): a task the balancer just moved to
  * another core is pinned there for at least this long before it can be migrated again.
  * This is the real anti-ping-pong damper — without it a CPU-bound task that keeps a

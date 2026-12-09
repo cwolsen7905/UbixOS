@@ -187,14 +187,14 @@ void sched_account_tick(void)
 		cur->run_ticks++;
 		g_cpu_busy_ticks[cpu]++;
 #if CONFIG_SCHED_PERCPU
-		g_rq[cpu].running_idle = 0;
+		__atomic_store_n(&g_rq[cpu].running_idle, 0, __ATOMIC_RELAXED);
 #endif
 	}
 	else
 	{
 		g_cpu_idle_ticks[cpu]++;
 #if CONFIG_SCHED_PERCPU
-		g_rq[cpu].running_idle = 1;
+		__atomic_store_n(&g_rq[cpu].running_idle, 1, __ATOMIC_RELAXED);
 #endif
 	}
 }
@@ -367,23 +367,34 @@ kTask_t *schedNewTask()
  */
 static unsigned sched_select_cpu(void)
 {
-	unsigned best = 0; /* BSP is always online — the default home */
-	u_int32_t best_n = g_rq[0].nr_running;
+	unsigned best = 0; /* BSP is always online — the default home (ties stay here) */
+	u_int32_t best_n;
 	unsigned c;
 
-	/* Keep light (interactive) load on the preemptive BSP; only balance to a
-	 * secondary once the BSP is genuinely backed up. */
+	/* Effective load = queued tasks + 1 if the CPU ran non-idle work at the last
+	 * tick: the running task occupies the core exactly as a queued one is about
+	 * to.  The old queue-depth-only metric spilled whenever the BSP had a single
+	 * task queued, and during boot init keeps the BSP's queue non-empty — so the
+	 * ENTIRE service cohort (ubistry, aural, views, taskbar, dropbear) was dumped
+	 * onto one secondary and stayed there (no balancer, sticky homes): the
+	 * slow-boot lottery seen in the serial [plc] traces.  Counting the running
+	 * task makes the comparison honest, and keeping ties on the BSP preserves
+	 * the quiet-desktop-stays-on-cpu0 behavior. */
+	best_n = g_rq[0].nr_running + (__atomic_load_n(&g_rq[0].running_idle, __ATOMIC_RELAXED) ? 0 : 1);
 	if (best_n < SCHED_SPILL_THRESH)
 		return (0);
 
 	for (c = 1; c < MAXCPU; c++)
 	{
+		u_int32_t load;
+
 		if (!g_rq[c].online)
 			continue;
-		if (g_rq[c].nr_running < best_n)
+		load = g_rq[c].nr_running + (__atomic_load_n(&g_rq[c].running_idle, __ATOMIC_RELAXED) ? 0 : 1);
+		if (load < best_n)
 		{
 			best = c;
-			best_n = g_rq[c].nr_running;
+			best_n = load;
 		}
 	}
 	return (best);
@@ -411,11 +422,54 @@ void rq_enqueue_locked(kTask_t *t)
 	/*
 	 * Choose the home run queue and record it so a remote dequeue (a waker on
 	 * another CPU) finds the right queue.  First enqueue picks the least-loaded
-	 * online CPU; thereafter the task keeps that home (cache affinity).  With
-	 * CONFIG_SCHED_PERCPU 0 every task lives on cpu 0 / g_rq[0].
+	 * online CPU; thereafter the task keeps that home (cache affinity) unless the
+	 * wake-time rescue below re-homes it.  With CONFIG_SCHED_PERCPU 0 every task
+	 * lives on cpu 0 / g_rq[0].
 	 */
 	if (t->rq_cpu == RQ_CPU_UNSET)
+	{
 		t->rq_cpu = sched_select_cpu();
+	}
+	else if (SCHED_WAKE_RESCUE && t->priority < 24 && t != _current)
+	{
+		/* Wake-time rescue: rq_cpu used to be a life sentence — a task homed to a
+		 * core that later picked up a CPU-bound hog waited behind it on every
+		 * wakeup while another core sat idle (and the periodic balancer is
+		 * disabled, so nothing ever corrected it).  If the home CPU is busy with
+		 * a SUSTAINED hog (it was running non-idle work at the last tick boundary
+		 * — an MPI partner that blocks within microseconds is almost always idle
+		 * when the tick samples, so transient request/response exchanges do not
+		 * trigger this) and some other online CPU is genuinely idle (idle last
+		 * tick, empty queue), re-home there — the idle-target requirement is what
+		 * prevents ping-pong.  running_idle is a hint written at each CPU's
+		 * tick without this lock (read relaxed): a stale value costs at most
+		 * one placement on a CPU that just stopped idling, which the next
+		 * wakeup corrects.  nr_running is exact (schedulerSpinLock).  Excluded:
+		 * the dispatcher re-enqueueing its own running task (t == _current —
+		 * the "busy home" it sees is the task itself, and rescuing it would
+		 * bounce a lone CPU-bound task to the idle core on every slice), and
+		 * high/realtime bands (>= 24), matching the balancer's never-migrate
+		 * rule for kernel threads with per-CPU assumptions. */
+		struct runqueue *home = cpu_rq(t->rq_cpu);
+
+		if (!__atomic_load_n(&home->running_idle, __ATOMIC_RELAXED))
+		{
+			unsigned c;
+
+			for (c = 0; c < MAXCPU; c++)
+			{
+				if (c == t->rq_cpu)
+					continue;
+				if (c != 0 && !g_rq[c].online)
+					continue;
+				if (__atomic_load_n(&g_rq[c].running_idle, __ATOMIC_RELAXED) && g_rq[c].nr_running == 0)
+				{
+					t->rq_cpu = c;
+					break;
+				}
+			}
+		}
+	}
 #else
 	t->rq_cpu = 0;
 #endif
@@ -545,7 +599,7 @@ void sched_balance_locked(void)
 	{
 		if (c != 0 && !g_rq[c].online)
 			continue;
-		if (g_rq[c].running_idle && g_rq[c].nr_running == 0)
+		if (__atomic_load_n(&g_rq[c].running_idle, __ATOMIC_RELAXED) && g_rq[c].nr_running == 0)
 		{
 			recip = c;
 			break;
@@ -1037,38 +1091,93 @@ void sched_reparent_children(kTask_t *dying)
 	restore_flags(flags);
 }
 
+/* What sched_wait_child's predicate needs: the waiting task, the child it waits
+ * for (-1 = any), and whether it reports stopped children (wait4 WUNTRACED). */
+struct wait_child_arg
+{
+	kTask_t *self;
+	int want_pid;
+	int untraced;
+};
+
 /**
- * sched_wait_child predicate (under schedulerSpinLock): a child of @arg has
- * exited or stopped, or a signal is pending for it.
+ * Whether child @t is one that wait4(@want_pid) by @self asks about.
+ *
+ * The FreeBSD rules: -1 any child, > 0 that pid, 0 any child in @self's
+ * process group, < -1 any child in process group -@want_pid.  Every wait4
+ * scan and the wait4 sleep predicate must use this one test: a scan and a
+ * predicate that disagree make wait4 spin in the kernel (see wait_child_ready).
+ *
+ * @return 1 if @t is a child of @self that matches @want_pid, 0 otherwise.
+ */
+int sched_wait_pid_match(const kTask_t *t, const kTask_t *self, int want_pid)
+{
+	if (t->parent != self)
+		return (0);
+	if (want_pid == -1)
+		return (1);
+	if (want_pid > 0)
+		return ((int)t->id == want_pid);
+	if (want_pid == 0)
+		return (t->pgrp == self->pgrp);
+	return (t->pgrp == (u_int32_t)(-want_pid));
+}
+
+/**
+ * sched_wait_child predicate (under schedulerSpinLock): the child the waiter
+ * wants has exited (and left its CPU), or stopped when the caller asked for
+ * stops, or a signal is pending for the waiter.
+ *
+ * It must accept exactly what the caller's reaping scan accepts.  When it says
+ * "ready" and the scan finds nothing, wait4 loops without ever sleeping, in
+ * the kernel with IRQs off, and on one CPU nothing else ever runs: a hard
+ * hang.  Two such mismatches wedged x86_64 -smp 1: a stopped child without
+ * WUNTRACED (sigtest), and an exited child other than the one waitpid(pid)
+ * asked for (vfstest).  A zombie still on a CPU (on_cpu) is skipped by the
+ * scan too; it is not "ready" until it leaves, and the 100 ms timeout
+ * re-checks.
  *
  * @return 1 if the waiting task should wake, 0 otherwise.
  */
 static int wait_child_ready(void *arg)
 {
-	kTask_t *self = (kTask_t *)arg, *t;
+	struct wait_child_arg *w = (struct wait_child_arg *)arg;
+	kTask_t *t;
 
-	if (signal_interrupts_wait(&self->td))
+	if (signal_interrupts_wait(&w->self->td))
 		return (1);
 	for (t = taskList; t != NULL; t = t->next)
-		if (t->parent == self &&
-		    (t->state == ZOMBIE || t->state == DEAD || (t->state == STOPPED && t->t_stopped_sig)))
+	{
+		if (!sched_wait_pid_match(t, w->self, w->want_pid))
+			continue;
+		if ((t->state == ZOMBIE || t->state == DEAD) && __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0)
 			return (1);
+		if (w->untraced && t->state == STOPPED && t->t_stopped_sig)
+			return (1);
+	}
 	return (0);
 }
 
 /**
- * Sleep until a child of the calling task exits or stops, a signal arrives, or
- * 100 ms pass (the caller re-scans either way).  wait4 used to sched_sleep +
- * sched_yield + sched_wakeup itself: when the yield bailed on a contended
- * scheduler lock the parent spun runnable — a shell waiting on a long build
- * competed with the build for the CPU.  The exit path (sched_common's ZOMBIE
- * handling) makes the parent READY, which ends this sleep early.
+ * Sleep until a child matching @want_pid (as wait4: -1 any, 0 own process
+ * group, < -1 that group) exits (or stops, with @untraced), a signal arrives, or 100 ms pass (the caller re-scans
+ * either way).  wait4 used to sched_sleep + sched_yield + sched_wakeup itself: when the yield bailed on a contended
+ * scheduler lock the parent spun runnable — a shell waiting on a long build competed with the build for the CPU.  The
+ * exit path (sched_common's ZOMBIE handling) makes the parent READY, which ends this sleep early.
+ *
+ * @param want_pid  wait4's pid argument; matched by sched_wait_pid_match, as the caller's scan is.
+ * @param untraced  nonzero when the caller reports stopped children (WUNTRACED).
  */
-void sched_wait_child(void)
+void sched_wait_child(int want_pid, int untraced)
 {
+	struct wait_child_arg w;
+
 	if (_current == NULL)
 		return;
-	(void)sched_wait_event_timeout(&_current->children, wait_child_ready, _current, 10);
+	w.self = _current;
+	w.want_pid = want_pid;
+	w.untraced = untraced;
+	(void)sched_wait_event_timeout(&_current->children, wait_child_ready, &w, 10);
 }
 
 void sched_zombie(kTask_t *t)
@@ -1307,6 +1416,18 @@ static void sleep_wake_cb(void *arg)
 
 	if (t->state == WAIT || t->state == UNINTERRUPTIBLE || t->state == INTERRUPTIBLE)
 	{
+		/* The same wake boost as sched_io_wakeup() and sched_wakeup_chan(): a
+		 * task waking from a timed sleep (nanosleep, poll/select timeouts) has
+		 * been off the CPU, so it should run ahead of CPU-bound tasks at its base
+		 * priority.  Without it the sleeper queued behind every hog's full
+		 * quantum (schedlat on one CPU with four user hogs: ~43 ms late). */
+		u_int8_t boosted = (u_int8_t)(t->base_priority + 4);
+
+		if (boosted > 23)
+			boosted = 23;
+		if (boosted > t->priority)
+			t->priority = boosted;
+		t->boost_quanta = 2;
 		t->wait_chan = NULL;
 		t->state = READY;
 		rq_enqueue_locked(t);

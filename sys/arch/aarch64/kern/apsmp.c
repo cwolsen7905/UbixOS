@@ -29,10 +29,11 @@
  * (sys/arch/aarch64/dev/virtio_blk.c — a concurrent disk read no longer returns a
  * stale sector, the cause of the failed-first-login), and a GICv2 SGI reschedule
  * IPI (arch_smp_reschedule below) wakes an idle AP immediately on enqueue instead
- * of its 10 ms timer poll (the cause of the laggy/dead mouse).  The APs stay
- * *cooperative*: their timer wakes wfi but never preempts a running EL0 task —
- * only the BSP time-slices (see aarch64_exception) — which avoids the
- * async-interrupt-preemption-on-a-secondary corruption deferred on x86_64.
+ * of its 10 ms timer poll (the cause of the laggy/dead mouse).  Under
+ * CONFIG_SCHED_PERCPU the APs are *preemptive* for EL0: each core time-slices its
+ * own user task off its own timer, and the reschedule IPI also preempts a running
+ * EL0 task (see aarch64_exception + gicv2_dispatch).  EL1 remains non-preemptible
+ * on every core.
  *
  * ENABLED (1) on the v2 per-CPU-run-queue scheduler.  The original fragility was the
  * single global run queue: two CPUs could dispatch the same task onto one kernel
